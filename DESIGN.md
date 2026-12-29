@@ -19,7 +19,7 @@ Follows the design shared by all Fuzen apps, whose parts come from [Fuzen-Kit](h
 - **Always grouped**: Needs You (ready to review, still open or failed), Updates Available, Up to Date. Empty groups are hidden, and apps are alphabetical inside each. While an update runs, its app stays in Updates Available.
 - **Tiles are filled**: the program's icon at 48 px over a blurred copy of itself. The icon is the one chosen for the app. An app without any gets its first letter on a color drawn from its name.
 - A row or a card's Update button is `secondary`; Update All is the view's `primary`. Review… is `primary`, because the update waits for it.
-- **A double click launches an app** in every view, and so does Enter on a tile. A tile that needs you shows why as text (Ready to Review, Still Open, Update Failed) and opens on one click instead. Release notes of the others are in the menu.
+- **A double click launches an app** in every view, and so does Enter on a tile. A tile that needs you shows why as text (Ready to Review, Still Open, Update Failed) and opens on one click instead. Hover or focus any tile to show Release Notes at the top left, opposite Update.
 
 - **Sorting happens inside each group**, so Needs You always comes first. Author names are small muted headings, only while sorting by author.
 

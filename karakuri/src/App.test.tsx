@@ -181,6 +181,14 @@ describe("App", () => {
     const { api } = await import("./api");
     const launch = vi.spyOn(api, "openApp").mockResolvedValue();
     const tile = (name: RegExp) => screen.getByRole("button", { name });
+    for (const name of [/^ImageGlass/, /^A Program with a Very Long Name/]) {
+      const box = tile(name).closest<HTMLElement>(".tile")!;
+      const notes = within(box).getByRole("button", { name: "Release Notes" });
+      notes.focus();
+      expect(notes).toHaveFocus();
+      fireEvent.click(notes);
+      fireEvent.keyDown(await screen.findByRole("dialog", { name }), { key: "Escape" });
+    }
     fireEvent.click(tile(/^ImageGlass/), { detail: 1 });
     expect(launch).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

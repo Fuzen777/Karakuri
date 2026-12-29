@@ -9,7 +9,7 @@
 - **Change an App's Icon** - Use the folder's icon, the program's, or a picture of yours. Programs that only have a default icon, such as Node.js or Electron ones, show their folder's by themselves.
 - **Grouped by Status** - Needs You, Updates Available and Up to Date. Click a heading to collapse its group.
 - **Double Click to Launch** - Starts an app from the library, in any view.
-- **Release Notes** - Notes written in any style are shown in one layout, for every version between yours and the newest.
+- **Release Notes** - Notes written in any style are shown in one layout, for every version between yours and the newest. Hover over a tile or focus it with the keyboard to reveal the Release Notes button.
 - **Skip a Version** - Stops offering it until the next one, or until you choose Stop Skipping.
 
 ## Updating

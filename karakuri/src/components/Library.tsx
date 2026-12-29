@@ -60,6 +60,10 @@ function ListView({ apps, actions }: ViewProps) {
   );
 }
 
+function NotesButton({ app, actions }: { app: TrackedApp; actions: AppActions }) {
+  return <Button size="sm" variant="ghost" className="square" icon={<ScrollText size={14} />} tooltip="Release Notes" aria-label="Release Notes" onClick={() => actions.notes(app)} />;
+}
+
 function CardView({ apps, actions }: ViewProps) {
   return (
     <div className="cards">
@@ -73,7 +77,7 @@ function CardView({ apps, actions }: ViewProps) {
           <StatusBlock app={app} actions={actions} />
           <span className="actions">
             <MoreButton app={app} actions={actions} />
-            <Button size="sm" variant="ghost" className="square" icon={<ScrollText size={14} />} tooltip="Release Notes" aria-label="Release Notes" onClick={() => actions.notes(app)} />
+            <NotesButton app={app} actions={actions} />
             <UpdateAction app={app} actions={actions} />
           </span>
         </div>
@@ -103,6 +107,9 @@ function Tile({ app, actions }: { app: TrackedApp; actions: AppActions }) {
           {shownAsText ? <small data-tone={status.kind}>{label}</small> : <Version app={app} />}
         </span>
       </button>
+      <span className="tile-notes">
+        <NotesButton app={app} actions={actions} />
+      </span>
       {status.kind === "update" && app.latest ? (
         <span className="tile-action">
           <Button size="sm" variant="primary" className="square" icon={<Download size={13} />} tooltip={`Update to ${version(app.latest)}`} aria-label={`Update ${app.name} to ${version(app.latest)}`} onClick={() => actions.update(app)} />

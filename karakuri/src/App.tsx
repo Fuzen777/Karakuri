@@ -272,7 +272,7 @@ export function App() {
       {open?.kind === "edit" && shown ? <EditDialog app={shown} standard={settings.defaultUpdateType} onClose={close} /> : null}
       {open?.kind === "icon" && shown ? <IconDialog app={shown} onClose={close} /> : null}
       {open?.kind === "review" && shown?.status.kind === "review" ? <ReviewDialog app={shown} review={shown.status.review} onClose={close} /> : null}
-      {(open?.kind === "notes" || open?.kind === "review") && shown && shown.status.kind !== "review" ? <NotesDialog app={shown} actions={actions} onClose={close} /> : null}
+      {shown && (open?.kind === "notes" || (open?.kind === "review" && shown.status.kind !== "review")) ? <NotesDialog app={shown} actions={actions} onClose={close} /> : null}
       {open?.kind === "restore" && shown?.restorable ? (
         <Dialog
           title={`Restore ${shown.name} ${version(shown.restorable)}?`}

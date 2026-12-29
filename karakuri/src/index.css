@@ -99,6 +99,8 @@ pre { margin: 6px 0 0; max-height: 150px; overflow: auto; font: 12px/1.5 var(--f
 .tile-text [data-tone="blocked"] { color: var(--fui-warning); }
 .tile-text [data-tone="done"] { color: var(--fui-success); }
 .tile-text [data-tone="review"] { color: var(--fui-sig-text); }
+.tile-notes { position: absolute; top: 6px; left: 6px; display: flex; border-radius: 6px; background: var(--fui-surface); opacity: 0; pointer-events: none; }
+.tile:hover .tile-notes, .tile:focus-within .tile-notes { opacity: 1; pointer-events: auto; }
 .tile-action { position: absolute; top: 6px; right: 6px; }
 .square { width: 26px; padding: 0 !important; justify-content: center; }
 
