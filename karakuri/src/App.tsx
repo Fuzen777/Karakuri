@@ -14,6 +14,7 @@ import { HistoryView } from "./components/HistoryView";
 import { ReviewDialog } from "./components/ReviewDialog";
 import { SettingsView } from "./components/SettingsView";
 import { ago, count, isBusy, version } from "./format";
+import { SELF, useSelfUpdate } from "./selfUpdate";
 import type { AppInfo, Settings, Snapshot, Sort, UpdateType, View } from "./types";
 
 const TITLE_BAR_HEIGHT = 44;
@@ -104,7 +105,7 @@ export function App() {
   useEffect(
     () =>
       api.onNotice((notice) => {
-        const input = { tone: notice.tone, title: notice.title, message: notice.message, target: notice.app ? { id: notice.app, label: "Library" } : undefined };
+        const input = { tone: notice.tone, title: notice.title, message: notice.message, target: notice.app ? { id: notice.app, label: notice.app === SELF ? "Settings" : "Library" } : undefined };
         // Already shown on the desktop: only kept in the history.
         show(notice.onDesktop ? { ...input, ttlMs: 1 } : input, notice.onDesktop ? "desktop" : "in-app");
       }),
@@ -125,10 +126,13 @@ export function App() {
   const apps = useMemo(() => [...(snapshot?.apps ?? [])].sort((left, right) => left.name.localeCompare(right.name)), [snapshot]);
   const find = (id: string) => apps.find((app) => app.id === id);
 
+  const saveSettings = (part: Partial<Settings>) => (settings ? attempt("Couldn't Save Settings", api.saveSettings({ ...settings, ...part })) : Promise.resolve());
+  const self = useSelfUpdate(info, snapshot, saveSettings);
+
   // A review opens by itself, until it's closed. Starting the update again brings it back.
   const [closedReviews, setClosedReviews] = useState<readonly string[]>([]);
   const waitingForReview = apps.find((app) => app.status.kind === "review" && !closedReviews.includes(app.id));
-  const isFree = chosen === null || (chosen.kind === "notes" && chosen.id === waitingForReview?.id);
+  const isFree = !self.isOpen && (chosen === null || (chosen.kind === "notes" && chosen.id === waitingForReview?.id));
   const open: Open = waitingForReview && isFree ? { kind: "review", id: waitingForReview.id } : chosen;
   const close = () => {
     if (open?.kind === "review") setClosedReviews([...closedReviews.filter((id) => id !== open.id), open.id]);
@@ -140,6 +144,11 @@ export function App() {
   };
 
   const goTo = useCallback((id: string | undefined) => {
+    if (id === SELF) {
+      setPlace({ kind: "settings" });
+      setHistoryOpen(false);
+      return;
+    }
     setPlace(LIBRARY);
     setHistoryOpen(false);
     if (id) setOpen({ kind: "review", id });
@@ -156,7 +165,6 @@ export function App() {
   }
 
   const devPill = info?.isDev ? <span className="fui-dev-pill">Dev</span> : null;
-  const saveSettings = (part: Partial<Settings>) => attempt("Couldn't Save Settings", api.saveSettings({ ...settings, ...part }));
 
   const actions: AppActions = {
     update: (app) => update(app.id, app.name),
@@ -208,6 +216,7 @@ export function App() {
         }
         right={
           <>
+            {self.button}
             <NotificationBell unreadCount={toast.unreadCount} open={historyOpen} onClick={() => setHistoryOpen(!historyOpen)} />
             <Button size="sm" variant="ghost" className="square" active={inSettings} icon={<SettingsIcon size={15} />} tooltip="Settings" aria-label="Settings" onClick={() => setPlace(inSettings ? LIBRARY : { kind: "settings" })} />
             <ThemeButton theme={settings.theme} onChange={(theme) => saveSettings({ theme })} />
@@ -215,7 +224,7 @@ export function App() {
         }
       />
       {inSettings ? (
-        <main className="view"><SettingsView settings={settings} info={info} onChange={(part) => void saveSettings(part)} /></main>
+        <main className="view"><SettingsView settings={settings} info={info} about={self.card} onChange={(part) => void saveSettings(part)} /></main>
       ) : place.kind === "history" ? (
         <HistoryView apps={apps} snapshot={snapshot} now={now} only={place.app} onOnly={(app) => setPlace({ kind: "history", app })} />
       ) : (
@@ -272,6 +281,7 @@ export function App() {
           <p>The app itself stays in its folder and keeps working.{shown.restorable ? ` The backup of version ${version(shown.restorable)} is deleted.` : ""}</p>
         </Dialog>
       ) : null}
+      {self.windows}
       <NotificationHistoryDrawer
         open={historyOpen}
         entries={toast.history}

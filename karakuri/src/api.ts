@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { UpdaterSnapshot } from "@fuzen/ui/core";
 import type { AppInfo, Candidate, Detected, Draft, HistoryEntry, IconChoice, Icons, Inspected, Installed, Notice, PatternMatch, ReleaseNotes, SearchResult, Settings, Shortcuts, Snapshot, UpdateType } from "./types";
 
 export interface Api {
@@ -47,6 +48,8 @@ export interface Api {
   findPicture(): Promise<string | null>;
   onChanged(react: () => void): () => void;
   onNotice(react: (notice: Notice) => void): () => void;
+  /** Stands in for the updater and the release notes in a browser. */
+  pretend?: { updater: UpdaterSnapshot | null; changelog: string };
 }
 
 function follow<T>(event: string, react: (payload: T) => void): () => void {

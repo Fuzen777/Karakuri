@@ -1,3 +1,5 @@
+import type { UpdateMode } from "@fuzen/ui/core";
+
 import type { Backdrop } from "@fuzen/ui/core";
 
 export type Theme = "auto" | "light" | "dark";
@@ -39,6 +41,11 @@ export interface Settings {
   appsFolder: string | null;
   /** What an install starts out with. */
   shortcuts: Shortcuts;
+  /** What Karakuri does about its own new versions. */
+  selfUpdate: UpdateMode;
+  showWhatsNew: boolean;
+  /** The version whose What's New was last seen. */
+  seenVersion: string | null;
 }
 
 export interface Shortcuts {
@@ -201,6 +208,7 @@ export interface AppInfo {
   version: string;
   isDev: boolean;
   dataFolder: string;
+  updatesItself: boolean;
 }
 
 export interface Notice {

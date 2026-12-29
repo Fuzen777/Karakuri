@@ -79,6 +79,7 @@ impl Manager {
         }))
         .unwrap_or_else(|_| Err(Stop::Said("Something went wrong in Karakuri. Try again.".into())));
         let undone = if result.is_err() { self.undo_install() } else { Ok(()) };
+        self.end_change(&control);
         lock(&self.live).installing = None;
         (self.tell)(Event::Changed);
 
@@ -122,6 +123,7 @@ impl Manager {
         };
 
         let turn = self.take_turn(control)?;
+        self.begin_change(control)?;
         let mut progress = show(Step::Replacing);
         let nothing = Protected::default();
         let plan = plan::make(target, &staged.files, Some(&[]), &nothing, UpdateType::Merge, true)?;

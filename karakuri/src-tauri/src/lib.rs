@@ -1,6 +1,8 @@
 //! The window, the tray and the notifications around [`updater_core::manager::Manager`].
 
 mod data_folder;
+mod self_update;
+mod startup;
 mod tray;
 
 use std::path::Path;
@@ -9,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use fuzen_launch::normalize_comparable_path;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Listener, Manager as _, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
@@ -16,6 +19,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_fuzen_notifications::{
     AppIdentity, FuzenNotificationsExt, NotificationInput, NotificationTone, OVERLAY_LABEL,
 };
+use tauri_plugin_fuzen_updater::FuzenUpdaterExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
 use update_engine::plan::UpdateType;
@@ -51,6 +55,7 @@ struct AppInfo {
     version: String,
     is_dev: bool,
     data_folder: String,
+    updates_itself: bool,
 }
 
 /// What a notification says, whether it shows in the window or on the desktop.
@@ -72,6 +77,7 @@ fn app_info(app: AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         is_dev: IS_DEV_BUILD,
         data_folder: data_folder::resolve().map(|path| path.display().to_string()).unwrap_or_default(),
+        updates_itself: self_update::is_on(app.config()),
     }
 }
 
@@ -314,7 +320,10 @@ fn quit(app: &AppHandle, waits_for_installers: bool) {
     }
     let (app, manager) = (app.clone(), Arc::clone(&shared.manager));
     thread::spawn(move || {
-        while manager.is_replacing() || (waits_for_installers && manager.running_installer().is_some()) {
+        if waits_for_installers {
+            manager.hold_still();
+        }
+        while manager.is_replacing() {
             thread::sleep(Duration::from_millis(100));
         }
         app.exit(0);
@@ -344,6 +353,24 @@ pub fn ask_to_quit(app: &AppHandle) {
                 quit(&handle, false);
             }
         });
+}
+
+/// While the user is elsewhere, unless they turned it off.
+fn shows_on_desktop(app: &AppHandle) -> bool {
+    let focused = app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false));
+    !focused && app.try_state::<Shared>().is_some_and(|shared| shared.manager.settings().notify)
+}
+
+/// About Karakuri's own new version. The title bar already shows it in the window.
+fn tell_about_itself(app: &AppHandle, title: String, message: &str) {
+    if !shows_on_desktop(app) {
+        return;
+    }
+    let id = "karakuri".to_owned();
+    app.fuzen_notify(NotificationInput::info(title.clone(), message.to_owned()).with_target(id.clone(), "Settings"));
+    let notice =
+        Notice { tone: NotificationTone::Info, title, message: message.to_owned(), app: Some(id), on_desktop: true };
+    let _ = app.emit("notice", notice);
 }
 
 fn on_event(app: &AppHandle, event: Event) {
@@ -385,8 +412,7 @@ fn on_event(app: &AppHandle, event: Event) {
             (Error, title, message, Some(id))
         }
     };
-    let focused = app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false));
-    let on_desktop = !focused && app.try_state::<Shared>().is_some_and(|shared| shared.manager.settings().notify);
+    let on_desktop = shows_on_desktop(app);
     if on_desktop {
         let input = NotificationInput::info(title.clone(), message.clone())
             .with_tone(tone)
@@ -420,27 +446,50 @@ fn check_regularly(manager: Arc<Manager>) {
     });
 }
 
-/// The entry from when Karakuri was called Apps Updater starts a program that's gone by now.
-fn rename_startup(app: &AppHandle, starts: bool) {
-    let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    let Ok(entries) = windows_registry::CURRENT_USER.options().read().write().open(run) else {
-        return;
-    };
-    let former = "Apps Updater";
-    if entries.get_string(former).is_ok() && (!starts || app.autolaunch().enable().is_ok()) {
-        let _ = entries.remove_value(former);
-    }
+/// The setup program's way to close a copy that stays in the tray.
+const CLOSE_THIS_COPY: &str = "--close-this-copy";
+
+/// A run of the program that only asks the running copy to leave.
+#[derive(Debug, Clone, PartialEq)]
+enum QuitRequest {
+    /// From a publishing script.
+    Process(u32),
+    /// From the setup program, which runs the copy it wants closed. Another copy may be the one that is open.
+    Copy(String),
 }
 
-/// The process a publishing script asks to leave.
-fn quit_request(arguments: &[String]) -> Option<u32> {
-    arguments.iter().find_map(|argument| argument.strip_prefix("--quit-for-publish=")?.parse().ok())
+impl QuitRequest {
+    fn read(arguments: &[String]) -> Option<Self> {
+        if arguments.iter().any(|argument| argument == CLOSE_THIS_COPY) {
+            return arguments.first().cloned().map(Self::Copy);
+        }
+        arguments
+            .iter()
+            .find_map(|argument| argument.strip_prefix("--quit-for-publish=")?.parse().ok())
+            .map(Self::Process)
+    }
+
+    fn is_for(&self, pid: u32, program: &Path) -> bool {
+        match self {
+            Self::Process(asked) => *asked == pid,
+            Self::Copy(asked) => normalize_comparable_path(Path::new(asked)) == normalize_comparable_path(program),
+        }
+    }
+
+    fn is_for_this_copy(&self) -> bool {
+        std::env::current_exe().is_ok_and(|program| self.is_for(std::process::id(), &program))
+    }
 }
 
 pub fn run() {
     let arguments: Vec<String> = std::env::args().collect();
+    if arguments.iter().any(|argument| argument == startup::BEFORE_UNINSTALL) {
+        return startup::forget_this_copy();
+    }
     let in_background = arguments.iter().any(|argument| argument == BACKGROUND);
-    let only_quits = quit_request(&arguments).is_some();
+    let only_quits = QuitRequest::read(&arguments).is_some();
+    // Before the single instance looks: after an update, the old version may still be closing.
+    tauri_plugin_fuzen_updater::handle_startup_args();
 
     if !IS_DEV_BUILD && !only_quits {
         data_folder::adopt_former();
@@ -448,14 +497,18 @@ pub fn run() {
 
     let mut context = tauri::generate_context!();
     tauri_plugin_fuzen_dev::apply_channel(&mut context, IS_DEV_BUILD);
+    let updates_itself = self_update::is_on(context.config());
+    let running = self_update::Running::default();
+    let started = running.clone();
 
     let mut builder = tauri::Builder::default();
     if IS_DEV_BUILD {
         builder = builder.plugin(tauri_plugin_fuzen_dev::init());
     }
-    builder
-        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| match quit_request(&arguments) {
-            Some(pid) if pid == std::process::id() => quit(app, true),
+    // The single instance comes first, so a second copy leaves before anything else starts.
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| match QuitRequest::read(&arguments) {
+            Some(request) if request.is_for_this_copy() => quit(app, true),
             Some(_) => {}
             None => show_window(app),
         }))
@@ -479,12 +532,18 @@ pub fn run() {
                     icon_svg: Some(APP_ICON.to_owned()),
                 })
                 .build(),
-        )
+        );
+    self_update::register(builder, updates_itself, &running)
         .setup(move |app| {
             // The copy to close had already closed by itself.
             if only_quits {
                 app.handle().exit(0);
                 return Ok(());
+            }
+            // From the tray, it waits for the user instead of opening a window at sign-in.
+            if updates_itself && !in_background && self_update::install_waiting(app.handle()) {
+                // At once, since the window would ask for a library that isn't there.
+                std::process::exit(0);
             }
             let handle = app.handle().clone();
             let store = Store::new(data_folder::resolve()?)?;
@@ -495,8 +554,17 @@ pub fn run() {
                 Box::new(move |event| on_event(&handle, event)),
             )?;
             if !IS_DEV_BUILD {
-                rename_startup(app.handle(), manager.settings().start_with_windows);
+                startup::rename(app.handle(), manager.settings().start_with_windows);
             }
+            let settings = manager.settings();
+            if settings.seen_version.is_none() {
+                // The first start has no news.
+                let seen_version = Some(app.package_info().version.to_string());
+                let _ = manager.set_settings(Settings { seen_version, ..settings });
+            }
+            let _ = started.set(Arc::clone(&manager));
+            app.handle().fuzen_updater_set_mode(self_update::mode(manager.settings().self_update));
+            self_update::follow(app.handle(), Arc::clone(&manager));
             app.manage(Shared {
                 manager: Arc::clone(&manager),
                 leaving: AtomicBool::new(false),
@@ -505,8 +573,8 @@ pub fn run() {
             apply_theme(app.handle(), manager.settings().theme);
             tray::create(app.handle())?;
             follow_updates(app.handle());
-            if !in_background {
-                show_window(app.handle());
+            if !in_background && let Some(window) = app.get_webview_window("main") {
+                tauri_plugin_fuzen_updater::show_window_on_startup(&window)?;
             }
             thread::spawn(move || {
                 manager.recover_all();
@@ -573,4 +641,27 @@ pub fn run() {
                 app.fuzen_clear_notifications();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(arguments: &[&str]) -> Option<QuitRequest> {
+        QuitRequest::read(&arguments.iter().map(|&argument| argument.to_owned()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_setup_program_only_closes_the_copy_it_changes() {
+        let request = read(&[r"D:\Apps\Karakuri\Karakuri.exe", CLOSE_THIS_COPY]).unwrap();
+        assert!(request.is_for(1, Path::new(r"d:\apps\karakuri\karakuri.exe")));
+        assert!(!request.is_for(1, Path::new(r"D:\Portable\Karakuri\Karakuri.exe")));
+    }
+
+    #[test]
+    fn a_publishing_script_names_the_process() {
+        let request = read(&["Karakuri.exe", "--quit-for-publish=42"]).unwrap();
+        assert!(request.is_for(42, Path::new("Karakuri.exe")) && !request.is_for(43, Path::new("Karakuri.exe")));
+        assert_eq!(read(&["Karakuri.exe", BACKGROUND]), None);
+    }
 }

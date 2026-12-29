@@ -51,7 +51,7 @@ function Transparency({ settings, onChange }: { settings: Settings; onChange: (p
   );
 }
 
-export function SettingsView({ settings, info, onChange }: { settings: Settings; info: AppInfo | null; onChange: (part: Partial<Settings>) => void }) {
+export function SettingsView({ settings, info, about, onChange }: { settings: Settings; info: AppInfo | null; about: ReactNode; onChange: (part: Partial<Settings>) => void }) {
   const toggle = (key: "keepDotfiles" | "notify" | "keepInTray" | "startWithWindows", label: string) => (
     <ToggleSwitch checked={settings[key]} onChange={(next) => onChange({ [key]: next })} ariaLabel={label} />
   );
@@ -99,9 +99,11 @@ export function SettingsView({ settings, info, onChange }: { settings: Settings;
           <Transparency settings={settings} onChange={onChange} />
         </Row>
       </Group>
-      <Group title="About">
-        <Row label={`Karakuri ${info?.isDev ? "Dev " : ""}${info?.version ?? ""}`} hint={info?.dataFolder ? `Your library is in ${info.dataFolder}` : undefined}>{null}</Row>
-      </Group>
+      <section className="group">
+        <h2>About</h2>
+        {about}
+        {info?.dataFolder ? <p className="data-folder">Your library is in {info.dataFolder}</p> : null}
+      </section>
     </div>
   );
 }

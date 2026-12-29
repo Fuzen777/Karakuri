@@ -53,6 +53,16 @@ pub enum Group {
     Current,
 }
 
+/// What Karakuri does about its own new versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SelfUpdate {
+    Manual,
+    Notify,
+    Download,
+    Auto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -76,6 +86,11 @@ pub struct Settings {
     pub apps_folder: Option<String>,
     /// What an install starts out with.
     pub shortcuts: Shortcuts,
+    pub self_update: SelfUpdate,
+    /// Opens What's New by itself after an update.
+    pub show_whats_new: bool,
+    /// The version whose What's New was last seen. `None` in a library from before it was kept.
+    pub seen_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +123,9 @@ impl Default for Settings {
             start_with_windows: false,
             apps_folder: None,
             shortcuts: Shortcuts::default(),
+            self_update: SelfUpdate::Notify,
+            show_whats_new: true,
+            seen_version: None,
         }
     }
 }

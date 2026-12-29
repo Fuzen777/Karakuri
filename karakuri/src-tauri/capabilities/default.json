@@ -12,6 +12,7 @@
     "fuzen-backdrop:default",
     "fuzen-title-bar:default",
     "fuzen-notifications:default",
+    "fuzen-updater:default",
     "dialog:allow-open"
   ]
 }

@@ -23,8 +23,24 @@ describe("App", () => {
     expect(await screen.findByText("Dev")).toHaveClass("fui-dev-pill");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByText("Dev")).toBeInTheDocument();
-    expect(screen.getByText("Karakuri Dev 0.1.0")).toBeInTheDocument();
+    expect(screen.getByText("Karakuri Dev")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check Now" })).not.toBeInTheDocument();
     expect(screen.queryByText("Start with Windows")).not.toBeInTheDocument();
+  });
+
+  it("shows what's new after an update, once", async () => {
+    await open("?updated");
+    expect(await screen.findByText("Find Apps in a Folder")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText("Find Apps in a Folder")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.queryByLabelText("Unseen updates")).not.toBeInTheDocument();
+  });
+
+  it("offers its own new version from the title bar", async () => {
+    await open("?self=available");
+    fireEvent.click(await screen.findByRole("button", { name: "Update v0.5.0 available" }));
+    expect(screen.getByText("Pinned Apps")).toBeInTheDocument();
   });
 
   it("offers to add an app when the library is empty", async () => {

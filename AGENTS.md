@@ -20,7 +20,9 @@ Karakuri updates third-party Windows apps from their GitHub releases.
 - `npm ci`, then `npm run tauri build -- --no-bundle` in `karakuri` builds the app.
 - `Scripts\Karakuri - Build-Portable.cmd` publishes the portable copy. Both Build-Portable scripts need a `Publish-Portable.ps1` that isn't in this repo.
 - `Scripts\Karakuri Dev - Build-Portable.cmd` publishes Karakuri Dev apart from the daily copy, and `Scripts\Dev.cmd` runs it with live reload. After changing the app icon, redraw Dev's with Fuzen-Kit's `scripts/dev-icon.mjs` into `karakuri/src-tauri/icons/dev/` and `karakuri/public/icon-dev.svg`.
-- `npm run dev`, then `http://localhost:1436`, shows the window with the pretend library. `?view=`, `?theme=`, `?empty` and `?dev` change it.
+- `npm run dev`, then `http://localhost:1436`, shows the window with the pretend library. `?view=`, `?theme=`, `?empty` and `?dev` change it, `?self=available` (or `downloading`, `ready`, `failed`) shows an update of Karakuri itself, and `?updated` its What's New.
+- `Scripts\Karakuri Dev - Build-Installer.cmd` packs Karakuri Dev into its own setup program. `installer.json` says what goes in, and the packager comes from the Fuzen-Kit tag in `Cargo.toml`.
+- `.github/workflows/release.yml` builds the setup program and the portable zip. Started without a tag, it signs and publishes nothing. `Scripts\New-Signing-Key.ps1` makes the key it signs with, once.
 - A Dev build, which every debug build is, keeps its library apart, or in `KARAKURI_DATA` when set.
 - `cargo run --release -p update-engine --example trial` tries a real release on a copy of an app. Never point it at an app in use.
 
@@ -38,6 +40,10 @@ Karakuri updates third-party Windows apps from their GitHub releases.
 - **`history.jsonl` is only ever added to**, one line per update that ended. App ids found in it are never given to another app.
 - Release notes come from strangers: they're parsed as text, and only web links open.
 
+- **Karakuri never replaces itself while an app's files are changing.** Anything new that changes them has to call `begin_change` first, since the updater only waits for those.
+- **Karakuri only updates itself once `tauri.conf.json` has a public key.** Losing the private one means no installed copy can be updated again.
+- **The setup program only closes and cleans up the copy it changes**: `--close-this-copy` and `--before-uninstall` compare paths, since a portable copy may be the one that's open or starts with Windows.
+
 ## Data Storage
 
-`library.json`, `releases.json`, `history.jsonl` and the pictures in `icons`, in `data` beside a portable copy, or in `%LocalAppData%\io.github.fuzen777.karakuri`. Karakuri Dev always uses `%LocalAppData%\io.github.fuzen777.karakuri.dev`.
+`library.json`, `releases.json`, `history.jsonl`, the pictures in `icons` and Karakuri's own downloaded update in `updates`, in `data` beside a portable copy, or in `%LocalAppData%\io.github.fuzen777.karakuri`. Karakuri Dev always uses `%LocalAppData%\io.github.fuzen777.karakuri.dev`.

@@ -1,3 +1,4 @@
+import type { UpdaterPhase, UpdaterSnapshot } from "@fuzen/ui/core";
 import type { Api } from "./api";
 import type { DetectedFile, Draft, HistoryEntry, Review, Settings, Snapshot, Status, TrackedApp } from "./types";
 
@@ -38,7 +39,7 @@ const state: Snapshot = {
     pretend("ditto", "Ditto", "sabrogden/Ditto", "3.25.76", "3.25.76", { kind: "done", from: "3.24.0", to: "3.25.76", restored: false }, { restorable: "3.24.0", updatedAt: 1_797_000_000, releasedAt: "2026-12-27T18:00:00Z" }),
     pretend("everything", "A Program with a Very Long Name for Its Tile", "someone-with-a-long-name/a-very-long-repository-name", "1.2.0", "1.3.0", { kind: "review", review: { ...review, protected: [], worthProtecting: query.has("installer") ? [] : ["profiles"], checksum: false, installer: query.has("installer") ? { silent: true } : null } }),
   ],
-  settings: { theme: "dark", backdrop: query.has("mica") ? "mica" : "solid", backdropStrength: 80, view: "cards", sort: "name", collapsedGroups: [], defaultUpdateType: "merge", keepDotfiles: true, checkHours: 12, notify: true, keepInTray: true, startWithWindows: false, appsFolder: null, shortcuts: { startMenu: true, desktop: true } },
+  settings: { theme: "dark", backdrop: query.has("mica") ? "mica" : "solid", backdropStrength: 80, view: "cards", sort: "name", collapsedGroups: [], defaultUpdateType: "merge", keepDotfiles: true, checkHours: 12, notify: true, keepInTray: true, startWithWindows: false, appsFolder: null, shortcuts: { startMenu: true, desktop: true }, selfUpdate: "notify", showWhatsNew: true, seenVersion: query.has("updated") ? "0.2.0" : "0.4.0" },
   installing: null,
   checking: false,
   checkedAt: Math.floor(Date.now() / 1000) - 720,
@@ -103,8 +104,50 @@ const FILES: DetectedFile[] = [
 
 const toDraft = (draft: Draft): TrackedApp => ({ ...draft, id: draft.repository, icon: { kind: "automatic" }, latest: "v700", downloadSize: 343 * MB, kind: "archive", releasedAt: null, updatedAt: null, hasUpdate: draft.installed !== "v700", skipped: false, restorable: null, status: { kind: draft.installed === "v700" ? "current" : "update" }, checkProblem: null });
 
+const CHANGELOG = `# Changelog
+
+## 0.5.0 - 2027-01-20
+
+### Features
+
+- **Pinned Apps** - Keep the apps you care about at the top.
+
+### Fixed
+
+- **Long Names** - They no longer push the buttons away.
+
+## 0.4.0 - 2027-01-10
+
+### Features
+
+- **Update History** - See every update Karakuri made, and what went wrong with the others.
+- **Find Apps in a Folder** - Point Karakuri at a folder and tick what it should update.
+
+### Improved
+
+- **Interrupted Downloads** - They go on where they stopped.
+
+## 0.3.0 - 2027-01-04
+
+### Fixed
+
+- **Release Notes** - The notes of an app you just added show at once.
+
+## 0.2.0 - 2026-12-30
+
+First public release.
+`;
+
+const phase = query.get("self") as UpdaterPhase | null;
+const updater: UpdaterSnapshot = {
+  phase: phase ?? "upToDate", mode: "notify", copyKind: "installed", canSelfUpdate: true, currentVersion: "0.4.0", downloadedBytes: phase === "downloading" ? 3.4 * MB : 0, lastCheckedAt: new Date(Date.now() - 720_000).toISOString(),
+  ...(phase ? { targetVersion: "0.5.0", releaseDate: "2027-01-20", sizeBytes: 7.9 * MB, sourceLabel: "GitHub Setup Program", notes: CHANGELOG.split("## 0.5.0 - 2027-01-20")[1]!.split("## 0.4.0")[0]! } : {}),
+  ...(phase === "failed" ? { errorMessage: "Couldn't install v0.5.0. Kept v0.4.0.", errorDetail: "The signature doesn't match." } : {}),
+};
+
 export const demo: Api = {
-  appInfo: async () => ({ version: "0.1.0", isDev: query.has("dev"), dataFolder: "D:\\Apps\\Karakuri\\data" }),
+  pretend: { updater: query.has("dev") ? null : updater, changelog: CHANGELOG.slice(CHANGELOG.indexOf("## 0.4.0")) },
+  appInfo: async () => ({ version: "0.4.0", isDev: query.has("dev"), dataFolder: "D:\\Apps\\Karakuri\\data", updatesItself: !query.has("dev") }),
   snapshot: async () => structuredClone(state),
   saveSettings: async (settings) => { state.settings = settings; changed(); },
   check: async () => { state.checking = true; changed(); await pause(900); state.checking = false; state.checkedAt = Date.now() / 1000; changed(); },

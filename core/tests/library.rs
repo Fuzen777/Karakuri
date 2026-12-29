@@ -431,6 +431,55 @@ fn an_installer_is_reviewed_run_and_checked() {
 }
 
 #[test]
+fn karakuri_waits_for_a_running_change_before_it_replaces_itself() {
+    let world = World::new();
+    world.fake.publish_file("v3", "msi", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1 v3".to_vec());
+    let id = world.manager.add(Draft { pattern: "App-*-win.msi".into(), ..world.draft() }).unwrap();
+    world.manager.check();
+    let (program, ends) = (world.folder().join("app.exe"), Arc::new(AtomicBool::new(false)));
+    let ending = Arc::clone(&ends);
+    *world.fake.installs.lock().unwrap() = Some(Box::new(move |_, _| {
+        while !ending.load(Ordering::Relaxed) {
+            sleep(Duration::from_millis(10));
+        }
+        fs::write(&program, "installed 3").unwrap();
+        Ok(())
+    }));
+    assert!(!world.manager.is_working());
+    world.manager.update(&id, None).unwrap();
+    world.review();
+    assert!(world.manager.is_working(), "even while it waits for the user");
+    world.manager.confirm(&id);
+    world.wait_for("installing", |status| matches!(status, Status::Working { step: Step::Installing, .. }));
+
+    let manager = Arc::clone(&world.manager);
+    let holding = std::thread::spawn(move || manager.hold_still());
+    sleep(Duration::from_millis(400));
+    assert!(!holding.is_finished());
+    ends.store(true, Ordering::Relaxed);
+    holding.join().unwrap();
+    assert_eq!(world.read("app.exe"), "installed 3");
+    assert_eq!(world.manager.history().len(), 1, "its outcome is written down first");
+    assert!(is_done(&world.status()));
+}
+
+#[test]
+fn no_file_changes_while_karakuri_replaces_itself() {
+    let world = World::new();
+    let id = world.tracked();
+    world.manager.update(&id, None).unwrap();
+    world.review();
+    world.manager.hold_still();
+    world.manager.confirm(&id);
+    sleep(Duration::from_millis(600));
+    assert_eq!(world.read("app.exe"), "app 1");
+    // Karakuri's own update failed, so it stays open.
+    world.manager.let_go();
+    world.wait_for("updated", is_done);
+    assert_eq!(world.read("app.exe"), "app 2");
+}
+
+#[test]
 fn a_program_that_turns_out_to_be_an_installer_is_run_as_one() {
     let world = World::new();
     world.fake.publish_file("v3", "exe", br#"MZ name="JR.Inno.Setup""#.to_vec());

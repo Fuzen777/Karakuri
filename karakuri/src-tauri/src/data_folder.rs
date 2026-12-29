@@ -42,6 +42,11 @@ pub fn adopt_former() {
     }
 }
 
+/// Where Karakuri keeps its own new version until it's installed.
+pub fn updates() -> std::io::Result<PathBuf> {
+    Ok(resolve()?.join("updates"))
+}
+
 /// Always in the same place, whichever copy of Karakuri asks.
 pub fn neighbor() -> std::io::Result<Neighbor> {
     let list = meta::local_app_data_dir()?.join(IDENTIFIER).join("tracked-apps.json");

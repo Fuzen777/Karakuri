@@ -59,6 +59,8 @@ pub(crate) struct Control {
     ask_again: AtomicBool,
     /// Karakuri goes on with it by itself.
     resumed: AtomicBool,
+    /// Counted among the running changes.
+    changing: AtomicBool,
 }
 
 #[derive(Default)]
@@ -68,6 +70,14 @@ pub(crate) struct Live {
     running: HashMap<String, Arc<Control>>,
     problems: HashMap<String, String>,
     checking: bool,
+}
+
+/// The updates that can't be cut short: files being replaced, and installers running.
+#[derive(Default)]
+struct Changes {
+    running: usize,
+    /// No new one starts, because Karakuri is about to be replaced itself.
+    held: bool,
 }
 
 pub struct Manager {
@@ -80,6 +90,7 @@ pub struct Manager {
     pub(crate) live: Mutex<Live>,
     /// Held while downloading and moving files.
     turn: Mutex<()>,
+    changes: Mutex<Changes>,
     history: Mutex<History>,
 }
 
@@ -231,6 +242,7 @@ impl Manager {
             tell,
             live: Mutex::default(),
             turn: Mutex::default(),
+            changes: Mutex::default(),
         };
         Ok(Arc::new(manager))
     }
@@ -392,6 +404,47 @@ impl Manager {
         let live = lock(&self.live);
         live.installing.as_ref().is_some_and(|installing| installing.view.step == Step::Replacing)
             || live.status.values().any(|status| matches!(status, Status::Working { step: Step::Replacing, .. }))
+    }
+
+    /// Whether an app is being updated, restored or installed, even one that waits for the user.
+    pub fn is_working(&self) -> bool {
+        let live = lock(&self.live);
+        live.installing.is_some() || !live.running.is_empty()
+    }
+
+    /// Lets the changes being made end, and starts no new one until [`Self::let_go`]. Downloads can be cut short, since
+    /// they go on at the next start.
+    pub fn hold_still(&self) {
+        lock(&self.changes).held = true;
+        while lock(&self.changes).running > 0 {
+            sleep(LOOK_EVERY);
+        }
+    }
+
+    pub fn let_go(&self) {
+        lock(&self.changes).held = false;
+    }
+
+    /// Asked right before files change. It counts until [`Self::end_change`].
+    pub(crate) fn begin_change(&self, control: &Control) -> Result<(), EngineError> {
+        loop {
+            {
+                let mut changes = lock(&self.changes);
+                if !changes.held {
+                    changes.running += 1;
+                    control.changing.store(true, Ordering::Relaxed);
+                    return Ok(());
+                }
+            }
+            pause(control)?;
+        }
+    }
+
+    /// Called once the outcome is written down, so that it isn't lost when Karakuri was waiting to leave.
+    pub(crate) fn end_change(&self, control: &Control) {
+        if control.changing.swap(false, Ordering::Relaxed) {
+            lock(&self.changes).running -= 1;
+        }
     }
 
     /// The app whose own installer is running, if there is one.
@@ -954,6 +1007,7 @@ impl Manager {
                 }
                 Err(failure) => manager.fail(&profile, restoring, to.as_deref(), failure),
             }
+            manager.end_change(&control);
         });
         Ok(())
     }
@@ -1201,6 +1255,7 @@ impl Manager {
 
         let turn = self.take_turn(control)?;
         self.still_allowed(profile, false)?;
+        self.begin_change(control)?;
         let mut progress = self.step(id, Step::Replacing, false);
         // Planned again, because the app may have changed its files since.
         let draft = self.profile(id).map_or_else(|_| profile.draft.clone(), |profile| profile.draft);
@@ -1275,6 +1330,7 @@ impl Manager {
 
         let turn = self.take_turn(control)?;
         self.still_allowed(profile, true)?;
+        self.begin_change(control)?;
         drop(self.step(id, Step::Installing, false));
         // Checked when it was downloaded, but it may have been lying there for a while since.
         if latest.asset.digest.is_some() && !download::is_here(&latest.asset, &download) {
@@ -1447,6 +1503,7 @@ impl Manager {
         let was_open = self.close(profile, only_program, true, control)?;
         let turn = self.take_turn(control)?;
         self.still_allowed(profile, false)?;
+        self.begin_change(control)?;
         let mut progress = self.step(id, Step::Replacing, true);
         let _ = self.change(id, |profile| profile.pending = Some(version.clone()));
         let result = apply::restore(&workspace, &lock_file, &protected_of(&profile.draft), &mut |done, total| {

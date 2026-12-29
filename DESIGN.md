@@ -35,7 +35,7 @@ Follows the design shared by all Fuzen apps, whose parts come from [Fuzen-Kit](h
 
 ## Deviations
 
-- **No What's New or self-update yet**: the app has no releases of its own.
+- **What's New is kept with the library**: the version last seen, the update mode and the toggle are settings of the library rather than of the window, so they follow a portable copy.
 
 ## App Icon
 

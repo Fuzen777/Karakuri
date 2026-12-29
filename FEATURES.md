@@ -35,6 +35,13 @@
 - **Notifications** - On the desktop while you're elsewhere, with a history behind the bell.
 - **Start with Windows** - Optional, straight to the tray.
 
+## Karakuri Itself
+
+- **Updates Itself** - Looks for its own new version once a day, and shows it in the title bar and in Settings. You choose whether it only tells you, downloads it, or also restarts by itself while you're elsewhere. Downloads are checked against Karakuri's signature first. Starts with the first release on GitHub.
+- **Never in the Middle of an Update** - Karakuri waits for an app whose files are being replaced, or whose installer is running, before it restarts. Downloads go on after the restart.
+- **What's New** - Opens once after an update, and stays in Settings.
+- **Setup Program** - Installs, upgrades, repairs and uninstalls Karakuri, or extracts a portable copy that keeps its library beside itself. Uninstalling keeps your library unless you choose to delete it.
+
 ## Appearance
 
 - **Dark and Light** - Follows Windows, or the one you choose.
@@ -43,4 +50,3 @@
 ## Not Yet
 
 - Private repositories, and sites other than GitHub.
-- Updating Karakuri itself.
