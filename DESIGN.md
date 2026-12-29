@@ -31,6 +31,7 @@ Follows the design shared by all Fuzen apps, whose parts come from [Fuzen-Kit](h
 ## Adding and Reviewing
 
 - **Three steps**: Which App?, Where Is It?, What Should Never Change? Editing shows them all at once. With Install It for Me, the second step is the last one, and Escape doesn't stop the install.
+- **Wizard stepper motion**: Uses the shared neutral-active / Semantic Green multi-step wizard stepper (simultaneous stroke-drawn green checkmark and connector fill, crisp Text Primary neutral active step pop, directional `±18 px` step-body slide) at the **`260 ms` repeat pace**.
 - **An app's first update stops at a review** once its download is unpacked, saying what is kept, replaced, removed and backed up. It opens by itself once.
 
 ## Deviations
