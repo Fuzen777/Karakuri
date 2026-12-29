@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
-import { isWindowsDark, watchWindowsDark } from "@fuzen/ui/core";
+import { isWindowsDark, watchWindowsDark, whenThemeRevealCovers } from "@fuzen/ui/core";
 import { Button, NotificationBell, NotificationHistoryDrawer, SegmentedControl, Select, useContextMenu, useToast, type ReactContextMenuEntry } from "@fuzen/ui/react";
 import { adoptBackdropChoice, setBackdrop, ThemeButton, TitleBar, useBackdropChoice, watchOpenedNotifications } from "@fuzen/ui/tauri/react";
 import { ArrowLeft, ExternalLink, FolderOpen, FolderSearch, History, Image, Pencil, Play, Plus, RefreshCw, RotateCcw, ScrollText, Settings as SettingsIcon, SkipForward, Sparkles, Trash2 } from "lucide-react";
@@ -98,8 +98,18 @@ export function App() {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings]);
 
+  const theme = settings?.theme;
+  useEffect(() => {
+    if (!theme || theme === "auto") return;
+    let isCurrent = true;
+    void whenThemeRevealCovers().then(() => (isCurrent ? api.showTheme(theme) : undefined)).catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [theme]);
+
   const windowsDark = useSyncExternalStore(watchWindowsDark, isWindowsDark);
-  const isDark = settings?.theme === "dark" || (settings?.theme !== "light" && windowsDark);
+  const isDark = theme === "dark" || (theme !== "light" && windowsDark);
   const [transparency, saveTransparency] = useBackdropChoice(isDark ? "dark" : "light");
   const isLoaded = settings !== undefined;
   const adoptOlderChoice = useEffectEvent(() => {

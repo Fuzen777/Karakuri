@@ -95,8 +95,15 @@ async fn save_settings(app: AppHandle, shared: State<'_, Shared>, settings: Sett
         changed.map_err(|error| format!("Couldn't change what starts with Windows: {error}"))?;
     }
     shared.manager.set_settings(settings.clone())?;
+    // The page asks for light or dark itself, once its reveal hides the change. Auto can't wait: the page reads what
+    // Windows uses from the window.
+    if settings.theme == Theme::Auto { show_theme(app, Theme::Auto) } else { Ok(()) }
+}
+
+#[tauri::command]
+fn show_theme(app: AppHandle, theme: Theme) -> Answer<()> {
     let handle = app.clone();
-    app.run_on_main_thread(move || apply_theme(&handle, settings.theme)).map_err(|error| error.to_string())
+    app.run_on_main_thread(move || apply_theme(&handle, theme)).map_err(|error| error.to_string())
 }
 
 /// The window's own theme, which Windows also tints its transparency with.
@@ -603,6 +610,7 @@ pub fn run() {
             app_info,
             snapshot,
             save_settings,
+            show_theme,
             check,
             detect,
             try_pattern,

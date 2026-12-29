@@ -150,6 +150,7 @@ export const demo: Api = {
   appInfo: async () => ({ version: "0.4.0", isDev: query.has("dev"), dataFolder: "D:\\Apps\\Karakuri\\data", updatesItself: !query.has("dev") }),
   snapshot: async () => structuredClone(state),
   saveSettings: async (settings) => { state.settings = settings; changed(); },
+  showTheme: async () => {},
   check: async () => { state.checking = true; changed(); await pause(900); state.checking = false; state.checkedAt = Date.now() / 1000; changed(); },
   detect: async (page) => {
     await pause(400);
