@@ -51,6 +51,9 @@ describe("App", () => {
   it("adds an app in three steps, protecting what looks like data", async () => {
     await open("?empty");
     fireEvent.click(await screen.findByRole("button", { name: "Add App…" }));
+    const progress = within(screen.getByRole("list", { name: "Progress Steps" }));
+    expect(progress.getAllByRole("listitem")).toHaveLength(3);
+    expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent("App");
     fireEvent.change(screen.getByRole("textbox", { name: "GitHub Page" }), { target: { value: "https://github.com/examplestudio/example" } });
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Detect" }));
@@ -58,6 +61,11 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
     expect(await screen.findByText("Read from the program.")).toBeInTheDocument();
+    expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent("Location");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent("Protection");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent("Location");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("button", { name: "Stop Protecting db" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add File…" }));
@@ -125,6 +133,12 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Detect" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByText("Install It for Me"));
+    const progress = within(screen.getByRole("list", { name: "Progress Steps" }));
+    expect(progress.getAllByRole("listitem")).toHaveLength(2);
+    expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent("Install To");
+    fireEvent.click(screen.getByText("Already Installed"));
+    expect(progress.getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(screen.getByText("Install It for Me"));
     expect(screen.getByRole("button", { name: "Install App" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Browse…" }));

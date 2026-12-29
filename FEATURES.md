@@ -3,6 +3,7 @@
 ## Library
 
 - **Any GitHub App** - Paste the address of an app's GitHub page. The app finds its releases and suggests the right file: a zip or a 7z, a program that runs without installing, or an installer.
+- **Add App Progress** - Follow three steps to add an existing app or two to install one. Completed steps turn green, and the form slides forward or back unless you prefer reduced motion.
 - **Find Apps in a Folder** - Lists the apps in a folder with the GitHub page, file, program and version it worked out for each. You tick the ones to add, and can change anything first. It never searches GitHub for a name unless you click Search GitHub on that app.
 - **Install It for Me** - Add App can also install an app you don't have yet: it's downloaded into its own folder, with shortcuts in the Start Menu and on the desktop if you want them.
 - **Three Views** - List, Cards or Tiles, with each program's own icon.

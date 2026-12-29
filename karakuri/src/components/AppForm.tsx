@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Input, RadioCardGroup, SegmentedControl, Select, ToggleSwitch } from "@fuzen/ui/react";
+import { Button, Input, RadioCardGroup, SegmentedControl, Select, ToggleSwitch, WizardStepper } from "@fuzen/ui/react";
 import { Plus, X } from "lucide-react";
 import { api } from "../api";
 import { megabytes, progress, stepText, version } from "../format";
@@ -9,7 +9,13 @@ import { Dialog } from "./Dialog";
 import { PatternEditor } from "./PatternEditor";
 import { blocksUpdates, isComplete, matching, useForm, type Form } from "./useForm";
 
-const STEPS = ["Which App?", "Where Is It?", "What Should Never Change?"];
+const APP_STEP = { id: "app", label: "App", title: "Which App?" };
+const ADD_STEPS = [
+  APP_STEP,
+  { id: "location", label: "Location", title: "Where Is It?" },
+  { id: "protection", label: "Protection", title: "What Should Never Change?" },
+];
+const INSTALL_STEPS = [APP_STEP, { id: "location", label: "Install To", title: "Where Should It Go?" }];
 
 const KINDS = { archive: "", program: "Single Program · ", installer: "Installer · " };
 
@@ -307,6 +313,7 @@ export function AddDialog({ settings, installing, onSettings, onOpen, onClose }:
       </Dialog>
     );
   }
+  const steps = installs ? INSTALL_STEPS : ADD_STEPS;
   const ready = [Boolean(form.match?.picked) && draft.name.trim() !== "", installs ? target.trim() !== "" && form.kind !== "installer" : isComplete(form), true][step] && form.busy === null;
   const next = async () => {
     if (step === 1 && installs) return install();
@@ -316,32 +323,33 @@ export function AddDialog({ settings, installing, onSettings, onOpen, onClose }:
   };
   return (
     <Dialog
-      title={step === 1 && installs ? "Where Should It Go?" : STEPS[step]}
+      title={steps[step]!.title}
       onClose={onClose}
       footer={
         <>
-          <small>Step {step + 1} of {installs ? 2 : 3}</small>
           <span className="spacer" />
           <Button size="md" variant="ghost" onClick={() => (step === 0 ? onClose() : setStep(step - 1))}>{step === 0 ? "Cancel" : "Back"}</Button>
           <Button size="md" variant={ready ? "primary" : "secondary"} disabled={!ready} loading={form.busy === "save"} onClick={() => void next()}>{step === 2 ? "Add App" : step === 1 && installs ? "Install App" : "Next"}</Button>
         </>
       }
     >
-      <div className="form">
-        {step === 0 ? <><PageField form={form} />{form.detected ? <><NameField form={form} /><FileField form={form} /></> : null}</> : null}
-        {step === 1 ? (
-          <>
-            <SegmentedControl ariaLabel="Is It Installed?" value={installs ? "install" : "have"} onChange={(next) => { setInstalls(next === "install"); form.change({}); }} options={[{ value: "have", label: "Already Installed" }, { value: "install", label: "Install It for Me" }]} />
-            {installs && form.kind === "installer" ? (
-              <Notice tone="warning" title="This One Installs Itself">Run its installer first, then come back and choose Already Installed. Updates can be done from here.</Notice>
-            ) : installs ? (
-              <InstallFields name={draft.name} folder={target} hasAppsFolder={settings.appsFolder !== null} shortcuts={shortcuts} onFolder={setPlace} onAppsFolder={(appsFolder) => { setPlace(null); onSettings({ appsFolder }); }} onShortcuts={setShortcuts} />
-            ) : <><FolderFields form={form} /><ReopenField form={form} /></>}
-          </>
-        ) : null}
-        {step === 2 ? <><ProtectedField form={form} /><UpdateTypeField form={form} standard={standard} /></> : null}
-        {form.errors.save ? <Notice tone="error" title={installs ? "Couldn't Install the App" : "Couldn't Add the App"}>{form.errors.save}</Notice> : null}
-      </div>
+      <WizardStepper steps={steps} activeIndex={step} pace="repeat">
+        <div className="form">
+          {step === 0 ? <><PageField form={form} />{form.detected ? <><NameField form={form} /><FileField form={form} /></> : null}</> : null}
+          {step === 1 ? (
+            <>
+              <SegmentedControl ariaLabel="Is It Installed?" value={installs ? "install" : "have"} onChange={(next) => { setInstalls(next === "install"); form.change({}); }} options={[{ value: "have", label: "Already Installed" }, { value: "install", label: "Install It for Me" }]} />
+              {installs && form.kind === "installer" ? (
+                <Notice tone="warning" title="This One Installs Itself">Run its installer first, then come back and choose Already Installed. Updates can be done from here.</Notice>
+              ) : installs ? (
+                <InstallFields name={draft.name} folder={target} hasAppsFolder={settings.appsFolder !== null} shortcuts={shortcuts} onFolder={setPlace} onAppsFolder={(appsFolder) => { setPlace(null); onSettings({ appsFolder }); }} onShortcuts={setShortcuts} />
+              ) : <><FolderFields form={form} /><ReopenField form={form} /></>}
+            </>
+          ) : null}
+          {step === 2 ? <><ProtectedField form={form} /><UpdateTypeField form={form} standard={standard} /></> : null}
+          {form.errors.save ? <Notice tone="error" title={installs ? "Couldn't Install the App" : "Couldn't Add the App"}>{form.errors.save}</Notice> : null}
+        </div>
+      </WizardStepper>
     </Dialog>
   );
 }
