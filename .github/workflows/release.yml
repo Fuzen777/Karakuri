@@ -1,0 +1,140 @@
+# Builds Karakuri on GitHub Actions: a setup program and a portable zip.
+# - With a tag, from /release --publish (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`): checks, builds, signs
+#   and publishes them, with the latest.json Karakuri looks for updates in.
+# - Without a tag: a trial run, which neither signs nor publishes anything.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (e.g. v0.2.0). Leave empty for a trial run that publishes nothing."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Read and verify the version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content karakuri/package.json -Raw | ConvertFrom-Json).version
+          $cargoVersion = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($cargoVersion -ne $version) {
+            throw "Cargo.toml has version $cargoVersion but karakuri/package.json has ${version}: bump both together."
+          }
+          if ($env:INPUT_TAG) {
+            if ($env:INPUT_TAG -ne "v$version") {
+              throw "The tag $env:INPUT_TAG does not match version $version in karakuri/package.json."
+            }
+            $updater = (Get-Content karakuri/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater
+            if (-not $updater.pubkey) {
+              throw "There is no public key in tauri.conf.json, so this version could never update itself. Run Scripts/New-Signing-Key.ps1 first."
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: karakuri/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: karakuri-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install UI dependencies
+        working-directory: karakuri
+        run: npm ci
+
+      - name: Check formatting, lint and tests
+        shell: cmd
+        run: Scripts\Check.cmd
+
+      - name: Build Karakuri
+        working-directory: karakuri
+        run: npm run tauri build -- --no-bundle
+
+      - name: Pack the setup program and the portable zip
+        shell: pwsh
+        run: |
+          $files = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "files")
+          Copy-Item -LiteralPath (& Scripts/Build-Installer.ps1 | Select-Object -Last 1) -Destination $files
+          & Scripts/Build-Portable-Zip.ps1 -Program target/release/Karakuri.exe -Out (Join-Path $files "Karakuri-${{ steps.version.outputs.version }}-portable.zip")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Karakuri-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+
+  # Apart from the build, so the signing key is never within reach of the packages the build runs.
+  publish:
+    if: ${{ inputs.tag != '' }}
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      INPUT_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: Install the signing tool
+        working-directory: karakuri
+        run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: Karakuri-${{ needs.build.outputs.version }}
+          path: files
+
+      - name: Sign the files and write latest.json
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          Scripts/New-Update-Manifest.ps1 -Version $env:VERSION -Files files -BaseUrl "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:INPUT_TAG)"
+
+      # Never a pre-release, even for 0.x: the updater reads releases/latest.
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A second run for the same tag replaces the files of the first.
+          gh release view $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "Karakuri $env:VERSION" --notes-file files/notes.md
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't create the release." }
+          }
+          $upload = (Get-ChildItem files -File | Where-Object Extension -in ".exe", ".zip", ".json").FullName
+          gh release upload $env:INPUT_TAG $upload --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the release files." }

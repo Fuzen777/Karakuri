@@ -6,5 +6,6 @@
     { "path": "Cargo.toml", "kind": "cargo-toml", "workspace": true }
   ],
   "cargoLock": "Cargo.toml",
-  "build": { "command": "Scripts\\Karakuri - Build-Portable.cmd", "shell": "cmd" }
+  "build": { "command": "Scripts\\Karakuri - Build-Portable.cmd", "shell": "cmd" },
+  "publish": { "kind": "github-workflow", "workflow": "release.yml" }
 }

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.fuzen777.karakuri",
+  "name": "Karakuri",
+  "publisher": "Fuzen777",
+  "homepage": "https://github.com/Fuzen777/Karakuri",
+  "mainExe": "Karakuri.exe",
+  "signature": { "fill": "#5b50d6", "fillHover": "#6a60e0", "text": "#aaa3ff" },
+  "dataFolders": ["%LOCALAPPDATA%\\io.github.fuzen777.karakuri", "%APPDATA%\\io.github.fuzen777.karakuri"],
+  "dataDescription": "library, update history and settings",
+  "hooks": {
+    "close": [["--close-this-copy"]],
+    "preUninstall": [["--before-uninstall"]]
+  },
+  "icon": "karakuri/src-tauri/icons/icon.ico",
+  "image": "karakuri/src-tauri/icons/128x128@2x.png",
+  "devIcon": "karakuri/src-tauri/icons/dev/icon.ico",
+  "devImage": "karakuri/src-tauri/icons/dev/128x128@2x.png",
+  "files": [{ "from": "Karakuri.exe", "to": "Karakuri.exe" }]
+}
