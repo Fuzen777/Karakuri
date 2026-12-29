@@ -1,0 +1,30 @@
+[package]
+name = "karakuri"
+description = "Updates other people's apps from their GitHub releases."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "karakuri_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fuzen-backdrop = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-fuzen-dev = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+updater-core = { path = "../../core" }
+update-engine = { path = "../../engine" }
+windows-registry = "0.6"

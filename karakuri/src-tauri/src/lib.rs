@@ -1,0 +1,576 @@
+//! The window, the tray and the notifications around [`updater_core::manager::Manager`].
+
+mod data_folder;
+mod tray;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Listener, Manager as _, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_fuzen_notifications::{
+    AppIdentity, FuzenNotificationsExt, NotificationInput, NotificationTone, OVERLAY_LABEL,
+};
+use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_window_state::StateFlags;
+use update_engine::plan::UpdateType;
+use update_engine::release::Page;
+use updater_core::finder::Candidate;
+use updater_core::history::Entry;
+use updater_core::manager::{Event, Manager};
+use updater_core::model::{
+    Detected, Draft, IconChoice, Icons, Inspected, Installed, Notes, PatternMatch, Settings, Shortcuts, Snapshot,
+    Status, Theme,
+};
+use updater_core::source::GitHub;
+use updater_core::store::Store;
+
+/// True in Karakuri Dev, which runs beside the daily app with its own name and library.
+pub const IS_DEV_BUILD: bool = tauri_plugin_fuzen_dev::is_dev_build!();
+pub const APP_NAME: &str = if IS_DEV_BUILD { "Karakuri Dev" } else { "Karakuri" };
+const APP_ICON: &str =
+    if IS_DEV_BUILD { include_str!("../../public/icon-dev.svg") } else { include_str!("../../public/favicon.svg") };
+
+const BACKGROUND: &str = "--background";
+
+pub struct Shared {
+    pub manager: Arc<Manager>,
+    /// Quitting for good, rather than going to the tray.
+    leaving: AtomicBool,
+    asking: AtomicBool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    version: String,
+    is_dev: bool,
+    data_folder: String,
+}
+
+/// What a notification says, whether it shows in the window or on the desktop.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Notice {
+    tone: NotificationTone,
+    title: String,
+    message: String,
+    app: Option<String>,
+    on_desktop: bool,
+}
+
+type Answer<T> = Result<T, String>;
+
+#[tauri::command]
+fn app_info(app: AppHandle) -> AppInfo {
+    AppInfo {
+        version: app.package_info().version.to_string(),
+        is_dev: IS_DEV_BUILD,
+        data_folder: data_folder::resolve().map(|path| path.display().to_string()).unwrap_or_default(),
+    }
+}
+
+#[tauri::command]
+async fn snapshot(shared: State<'_, Shared>) -> Answer<Snapshot> {
+    Ok(shared.manager.snapshot())
+}
+
+#[tauri::command]
+async fn save_settings(app: AppHandle, shared: State<'_, Shared>, settings: Settings) -> Answer<()> {
+    let before = shared.manager.settings();
+    if before.start_with_windows != settings.start_with_windows && !IS_DEV_BUILD {
+        let startup = app.autolaunch();
+        let changed = if settings.start_with_windows { startup.enable() } else { startup.disable() };
+        changed.map_err(|error| format!("Couldn't change what starts with Windows: {error}"))?;
+    }
+    shared.manager.set_settings(settings.clone())?;
+    let handle = app.clone();
+    app.run_on_main_thread(move || apply_theme(&handle, settings.theme)).map_err(|error| error.to_string())
+}
+
+/// The window's own theme, which Windows also tints its transparency with.
+fn apply_theme(app: &AppHandle, theme: Theme) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_theme(match theme {
+            Theme::Auto => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        });
+    }
+}
+
+#[tauri::command]
+async fn check(shared: State<'_, Shared>) -> Answer<()> {
+    let manager = Arc::clone(&shared.manager);
+    thread::spawn(move || manager.check());
+    Ok(())
+}
+
+/// Runs something that waits for GitHub or the disk without holding up the window.
+async fn apart<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn detect(shared: State<'_, Shared>, page: String) -> Answer<Detected> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.detect(&page)).await
+}
+
+#[tauri::command]
+async fn try_pattern(
+    shared: State<'_, Shared>,
+    repository: String,
+    tag: String,
+    pattern: String,
+    avoid: Vec<String>,
+) -> Answer<PatternMatch> {
+    Ok(shared.manager.try_pattern(&repository, &tag, &pattern, &avoid))
+}
+
+#[tauri::command]
+async fn inspect(shared: State<'_, Shared>, folder: String, name: String) -> Answer<Inspected> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.inspect(&folder, &name)).await
+}
+
+#[tauri::command]
+async fn find_apps(shared: State<'_, Shared>, folder: String) -> Answer<Vec<Candidate>> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.find_apps(&folder)).await
+}
+
+#[tauri::command]
+async fn search(shared: State<'_, Shared>, name: String) -> Answer<Vec<Page>> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.search(&name)).await
+}
+
+#[tauri::command]
+async fn add_app(shared: State<'_, Shared>, draft: Draft) -> Answer<String> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.add(draft)).await
+}
+
+#[tauri::command]
+async fn install_app(shared: State<'_, Shared>, draft: Draft, shortcuts: Shortcuts) -> Answer<Option<Installed>> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.install_app(draft, shortcuts)).await
+}
+
+#[tauri::command]
+async fn pick_program(shared: State<'_, Shared>, path: String) -> Answer<()> {
+    shared.manager.pick_program(path);
+    Ok(())
+}
+
+#[tauri::command]
+async fn cancel_install(shared: State<'_, Shared>) -> Answer<()> {
+    shared.manager.cancel_install();
+    Ok(())
+}
+
+#[tauri::command]
+async fn edit_app(shared: State<'_, Shared>, id: String, draft: Draft) -> Answer<()> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.update_draft(&id, draft)).await
+}
+
+#[tauri::command]
+async fn remove_app(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.remove(&id)).await
+}
+
+#[tauri::command]
+async fn skip_version(shared: State<'_, Shared>, id: String, skip: bool) -> Answer<()> {
+    shared.manager.skip(&id, skip)
+}
+
+#[tauri::command]
+async fn notes(shared: State<'_, Shared>, id: String) -> Answer<Vec<Notes>> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.notes(&id)).await
+}
+
+#[tauri::command]
+async fn app_icon(shared: State<'_, Shared>, id: String) -> Answer<Option<String>> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || Ok(manager.icon(&id))).await
+}
+
+#[tauri::command]
+async fn icons(shared: State<'_, Shared>, id: String) -> Answer<Icons> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.icons(&id)).await
+}
+
+#[tauri::command]
+async fn choose_icon(shared: State<'_, Shared>, id: String, choice: IconChoice) -> Answer<()> {
+    shared.manager.choose_icon(&id, choice)
+}
+
+#[tauri::command]
+async fn choose_picture(shared: State<'_, Shared>, id: String, path: String) -> Answer<()> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.choose_picture(&id, Path::new(&path))).await
+}
+
+#[tauri::command]
+async fn history(shared: State<'_, Shared>) -> Answer<Vec<Entry>> {
+    Ok(shared.manager.history())
+}
+
+#[tauri::command]
+async fn update_app(shared: State<'_, Shared>, id: String, once: Option<UpdateType>) -> Answer<()> {
+    shared.manager.update(&id, once)
+}
+
+#[tauri::command]
+async fn update_all(shared: State<'_, Shared>) -> Answer<()> {
+    shared.manager.update_all();
+    Ok(())
+}
+
+#[tauri::command]
+async fn restore_app(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    shared.manager.restore(&id)
+}
+
+#[tauri::command]
+async fn cancel_update(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    shared.manager.cancel(&id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn confirm_update(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    shared.manager.confirm(&id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn ask_to_close_again(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    shared.manager.ask_again(&id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn protect_folder(shared: State<'_, Shared>, id: String, path: String) -> Answer<()> {
+    shared.manager.protect(&id, &path)
+}
+
+#[tauri::command]
+async fn open_app(shared: State<'_, Shared>, id: String) -> Answer<()> {
+    shared.manager.open_app(&id)
+}
+
+fn draft_of(shared: &Shared, id: &str) -> Answer<Draft> {
+    let app = shared.manager.snapshot().apps.into_iter().find(|app| app.id == id);
+    app.map(|app| app.draft).ok_or_else(|| "This app isn't in the library anymore.".into())
+}
+
+#[tauri::command]
+async fn open_app_folder(app: AppHandle, shared: State<'_, Shared>, id: String) -> Answer<()> {
+    let draft = draft_of(&shared, &id)?;
+    let program = Path::new(&draft.folder).join(draft.program.replace('/', "\\"));
+    app.opener().reveal_item_in_dir(program).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn open_app_page(app: AppHandle, shared: State<'_, Shared>, id: String) -> Answer<()> {
+    let page = format!("https://github.com/{}/releases", draft_of(&shared, &id)?.repository);
+    app.opener().open_url(page, None::<&str>).map_err(|error| error.to_string())
+}
+
+/// Links in release notes come from strangers, so only web pages are opened.
+#[tauri::command]
+async fn open_link(app: AppHandle, url: String) -> Answer<()> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("This link can't be opened.".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|error| error.to_string())
+}
+
+pub fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Waits for files being moved. An update cut short would be undone at the next start, but the app would be unusable
+/// until then.
+fn quit(app: &AppHandle, waits_for_installers: bool) {
+    let shared = app.state::<Shared>();
+    if shared.leaving.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let (app, manager) = (app.clone(), Arc::clone(&shared.manager));
+    thread::spawn(move || {
+        while manager.is_replacing() || (waits_for_installers && manager.running_installer().is_some()) {
+            thread::sleep(Duration::from_millis(100));
+        }
+        app.exit(0);
+    });
+}
+
+/// Quits, or asks first while an app's own installer is running: it goes on without Karakuri.
+pub fn ask_to_quit(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let Some(name) = shared.manager.running_installer() else {
+        return quit(app, false);
+    };
+    if shared.asking.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let handle = app.clone();
+    app.dialog()
+        .message(format!(
+            "{name}'s installer is still running. If you quit now, Karakuri can't tell whether it worked, and {name} may be incomplete."
+        ))
+        .title(APP_NAME)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Quit Anyway".into(), "Keep Running".into()))
+        .show(move |quits| {
+            handle.state::<Shared>().asking.store(false, Ordering::Relaxed);
+            if quits {
+                quit(&handle, false);
+            }
+        });
+}
+
+fn on_event(app: &AppHandle, event: Event) {
+    use NotificationTone::{Error, Info, Success, Warning};
+    // The window already says so.
+    let said_in_window = matches!(event, Event::Installed { .. });
+    let (tone, title, message, id) = match event {
+        Event::Changed => {
+            let _ = app.emit("changed", ());
+            return;
+        }
+        Event::UpdatesFound { names } => {
+            let title =
+                if names.len() == 1 { "Update Available".into() } else { format!("{} Updates Available", names.len()) };
+            (Info, title, names.join(", "), None)
+        }
+        Event::Installed { id, name } => {
+            (Success, "App Installed".into(), format!("{name} is ready to use."), Some(id))
+        }
+        Event::NeedsReview { id, name } => (
+            Info,
+            "Review First Update".into(),
+            format!("{name}'s new version is ready. Check what will change."),
+            Some(id),
+        ),
+        Event::Blocked { id, name } => {
+            (Warning, format!("{name} Is Still Open"), "Its update goes on once it's closed.".into(), Some(id))
+        }
+        Event::Finished { id, name, to, restored } => {
+            let title = if restored { "Previous Version Restored" } else { "App Updated" };
+            (Success, title.into(), format!("{name} is now {to}."), Some(id))
+        }
+        Event::Failed { id, name, message, interrupted } => {
+            let title = if interrupted {
+                format!("{name}'s Update Was Interrupted")
+            } else {
+                format!("Couldn't Update {name}")
+            };
+            (Error, title, message, Some(id))
+        }
+    };
+    let focused = app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false));
+    let on_desktop = !focused && app.try_state::<Shared>().is_some_and(|shared| shared.manager.settings().notify);
+    if on_desktop {
+        let input = NotificationInput::info(title.clone(), message.clone())
+            .with_tone(tone)
+            .with_target(id.clone().unwrap_or_default(), "Library");
+        app.fuzen_notify(input);
+    } else if said_in_window {
+        return;
+    }
+    let _ = app.emit("notice", Notice { tone, title, message, app: id, on_desktop });
+}
+
+fn follow_updates(app: &AppHandle) {
+    let handle = app.clone();
+    app.listen_any("changed", move |_| {
+        let snapshot = handle.state::<Shared>().manager.snapshot();
+        let waiting = snapshot.apps.iter().filter(|app| app.status == Status::Update).count();
+        tray::set_waiting(&handle, waiting);
+    });
+}
+
+fn check_regularly(manager: Arc<Manager>) {
+    thread::spawn(move || {
+        // Windows may still be connecting when the app starts with it.
+        thread::sleep(Duration::from_secs(5));
+        loop {
+            if manager.is_check_due() {
+                manager.check();
+            }
+            thread::sleep(Duration::from_secs(60));
+        }
+    });
+}
+
+/// The entry from when Karakuri was called Apps Updater starts a program that's gone by now.
+fn rename_startup(app: &AppHandle, starts: bool) {
+    let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    let Ok(entries) = windows_registry::CURRENT_USER.options().read().write().open(run) else {
+        return;
+    };
+    let former = "Apps Updater";
+    if entries.get_string(former).is_ok() && (!starts || app.autolaunch().enable().is_ok()) {
+        let _ = entries.remove_value(former);
+    }
+}
+
+/// The process a publishing script asks to leave.
+fn quit_request(arguments: &[String]) -> Option<u32> {
+    arguments.iter().find_map(|argument| argument.strip_prefix("--quit-for-publish=")?.parse().ok())
+}
+
+pub fn run() {
+    let arguments: Vec<String> = std::env::args().collect();
+    let in_background = arguments.iter().any(|argument| argument == BACKGROUND);
+    let only_quits = quit_request(&arguments).is_some();
+
+    if !IS_DEV_BUILD && !only_quits {
+        data_folder::adopt_former();
+    }
+
+    let mut context = tauri::generate_context!();
+    tauri_plugin_fuzen_dev::apply_channel(&mut context, IS_DEV_BUILD);
+
+    let mut builder = tauri::Builder::default();
+    if IS_DEV_BUILD {
+        builder = builder.plugin(tauri_plugin_fuzen_dev::init());
+    }
+    builder
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| match quit_request(&arguments) {
+            Some(pid) if pid == std::process::id() => quit(app, true),
+            Some(_) => {}
+            None => show_window(app),
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_denylist(&[OVERLAY_LABEL])
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::Builder::new().arg(BACKGROUND).app_name(APP_NAME).build())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fuzen_backdrop::init())
+        .plugin(tauri_plugin_fuzen_title_bar::init())
+        .plugin(
+            tauri_plugin_fuzen_notifications::Builder::new()
+                .app_identity(AppIdentity {
+                    id: if IS_DEV_BUILD { "karakuri-dev" } else { "karakuri" }.to_owned(),
+                    name: APP_NAME.to_owned(),
+                    short_name: Some("KR".to_owned()),
+                    icon_svg: Some(APP_ICON.to_owned()),
+                })
+                .build(),
+        )
+        .setup(move |app| {
+            // The copy to close had already closed by itself.
+            if only_quits {
+                app.handle().exit(0);
+                return Ok(());
+            }
+            let handle = app.handle().clone();
+            let store = Store::new(data_folder::resolve()?)?;
+            let manager = Manager::new(
+                store,
+                Box::new(GitHub),
+                data_folder::neighbor()?,
+                Box::new(move |event| on_event(&handle, event)),
+            )?;
+            if !IS_DEV_BUILD {
+                rename_startup(app.handle(), manager.settings().start_with_windows);
+            }
+            app.manage(Shared {
+                manager: Arc::clone(&manager),
+                leaving: AtomicBool::new(false),
+                asking: AtomicBool::new(false),
+            });
+            apply_theme(app.handle(), manager.settings().theme);
+            tray::create(app.handle())?;
+            follow_updates(app.handle());
+            if !in_background {
+                show_window(app.handle());
+            }
+            thread::spawn(move || {
+                manager.recover_all();
+                manager.resume_all();
+                check_regularly(manager);
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+            {
+                let app = window.app_handle();
+                let shared = app.state::<Shared>();
+                if shared.leaving.load(Ordering::Relaxed) {
+                    return;
+                }
+                api.prevent_close();
+                let _ = window.hide();
+                if !shared.manager.settings().keep_in_tray {
+                    ask_to_quit(app);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            snapshot,
+            save_settings,
+            check,
+            detect,
+            try_pattern,
+            inspect,
+            find_apps,
+            search,
+            add_app,
+            install_app,
+            pick_program,
+            cancel_install,
+            edit_app,
+            remove_app,
+            skip_version,
+            notes,
+            app_icon,
+            icons,
+            choose_icon,
+            choose_picture,
+            history,
+            update_app,
+            update_all,
+            restore_app,
+            cancel_update,
+            confirm_update,
+            ask_to_close_again,
+            protect_folder,
+            open_app,
+            open_app_folder,
+            open_app_page,
+            open_link,
+        ])
+        .build(context)
+        .expect("error while building Karakuri")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.fuzen_clear_notifications();
+            }
+        });
+}

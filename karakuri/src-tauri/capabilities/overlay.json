@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "Permissions granted to the desktop notification window.",
+  "windows": ["fuzen-toast-overlay"],
+  "permissions": ["core:default", "fuzen-notifications:default"]
+}

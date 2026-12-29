@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Karakuri icon: Wind-Up App, an app with a face and a winding key on top, in violet on the shared dark tile. -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#0c0c0c"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#404040" stroke-width="16"/>
+  <g fill="none" stroke="#aaa3ff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="252" y="470" width="520" height="336" rx="88"/>
+    <path d="M416 612 V664"/>
+    <path d="M608 612 V664"/>
+    <path d="M512 470 V286"/>
+    <ellipse cx="398" cy="286" rx="114" ry="70"/>
+    <ellipse cx="626" cy="286" rx="114" ry="70"/>
+  </g>
+</svg>

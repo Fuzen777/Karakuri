@@ -1,0 +1,46 @@
+# Karakuri Features
+
+## Library
+
+- **Any GitHub App** - Paste the address of an app's GitHub page. The app finds its releases and suggests the right file: a zip or a 7z, a program that runs without installing, or an installer.
+- **Find Apps in a Folder** - Lists the apps in a folder with the GitHub page, file, program and version it worked out for each. You tick the ones to add, and can change anything first. It never searches GitHub for a name unless you click Search GitHub on that app.
+- **Install It for Me** - Add App can also install an app you don't have yet: it's downloaded into its own folder, with shortcuts in the Start Menu and on the desktop if you want them.
+- **Three Views** - List, Cards or Tiles, with each program's own icon.
+- **Change an App's Icon** - Use the folder's icon, the program's, or a picture of yours. Programs that only have a default icon, such as Node.js or Electron ones, show their folder's by themselves.
+- **Grouped by Status** - Needs You, Updates Available and Up to Date. Click a heading to collapse its group.
+- **Double Click to Launch** - Starts an app from the library, in any view.
+- **Release Notes** - Notes written in any style are shown in one layout, for every version between yours and the newest.
+- **Skip a Version** - Stops offering it until the next one, or until you choose Stop Skipping.
+
+## Updating
+
+- **One Click** - Downloads, checks, unpacks, closes the app, replaces its files, then reopens it if it was open.
+- **Edit Pattern** - Click the parts of the file's name that change between versions, or type the pattern yourself. You can also list words to avoid, such as arm64.
+- **Protected Files and Folders** - Never changed, moved or deleted. Folders that look like your data are suggested when you add an app.
+- **Merge or Clean** - Merge replaces the app's own files and leaves the rest. Clean empties the folder into the backup first, except dotfiles, unless you turn that off. The default is in Settings, and each app can have its own.
+- **First Update Review** - An app's first update shows what will change before touching anything.
+- **Single Programs** - An app that is just one program has only that file replaced. Other programs in its folder can stay open.
+- **Installers** - Inno Setup, NSIS and MSI installers run without anything to click, and others open their own window. Windows may ask for permission. These updates can't be restored, and nothing can be protected from them.
+- **Restore** - The previous version is kept until the next update, and can be put back.
+- **Sort By** - Orders the library by name, last update, latest release or author. Sorting by author also groups each author's apps.
+- **Update History** - Every update, restore and failure, with its versions and time, for all apps or for one. It's kept for good, even after an app leaves the library.
+- **Never Forced** - An app that doesn't close is left alone, and its update goes on once it does.
+- **Safe from Interruptions** - An update cut short by a crash or a power cut while files are replaced is undone at the next start.
+- **Goes On Where It Stopped** - An update interrupted while downloading continues when Karakuri starts again, and only downloads the rest. A lost connection is tried again a few times first. If it can't continue, you're asked before anything is downloaded twice.
+- **Interrupted Installers** - Karakuri asks before quitting while an app's own installer runs. If it was closed anyway, it tells you at the next start that the app may be incomplete.
+
+## Background
+
+- **Checks by Itself** - Twice a day by default, from the tray.
+- **Notifications** - On the desktop while you're elsewhere, with a history behind the bell.
+- **Start with Windows** - Optional, straight to the tray.
+
+## Appearance
+
+- **Dark and Light** - Follows Windows, or the one you choose.
+- **Window Transparency** - Mica, Mica Alt or Acrylic, on the versions of Windows that have them, with a slider for how clear it is. Menus and dialogs stay solid.
+
+## Not Yet
+
+- Private repositories, and sites other than GitHub.
+- Updating Karakuri itself.
