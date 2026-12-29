@@ -12,7 +12,6 @@ Karakuri updates third-party Windows apps from their GitHub releases.
 | `core` | `updater-core`: the library, checks, reviews and the steps of an update, reported as events. No window code. |
 | `karakuri/src-tauri` | The Tauri 2 shell: window, tray, notifications and commands. |
 | `karakuri/src` | The React 19 window, using `@fuzen/ui`. `demo.ts` is a pretend library for a browser. |
-| `karakuri/vendor` | A packed copy of `@fuzen/ui`. Replace it with `npm pack --ignore-scripts` in Fuzen-Kit, along with the `tag` of the Rust plugins. |
 
 ## Building and Testing
 
