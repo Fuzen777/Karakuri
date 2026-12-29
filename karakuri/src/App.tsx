@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { isWindowsDark, watchWindowsDark } from "@fuzen/ui/core";
 import { Button, NotificationBell, NotificationHistoryDrawer, SegmentedControl, Select, useContextMenu, useToast, type ReactContextMenuEntry } from "@fuzen/ui/react";
-import { setBackdrop, ThemeButton, TitleBar, watchOpenedNotifications } from "@fuzen/ui/tauri/react";
+import { adoptBackdropChoice, setBackdrop, ThemeButton, TitleBar, useBackdropChoice, watchOpenedNotifications } from "@fuzen/ui/tauri/react";
 import { ArrowLeft, ExternalLink, FolderOpen, FolderSearch, History, Image, Pencil, Play, Plus, RefreshCw, RotateCcw, ScrollText, Settings as SettingsIcon, SkipForward, Sparkles, Trash2 } from "lucide-react";
 import { api, inDesktopApp } from "./api";
 import { AddDialog, EditDialog } from "./components/AppForm";
@@ -97,10 +98,19 @@ export function App() {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings]);
 
-  const { backdrop, backdropStrength } = settings ?? {};
+  const windowsDark = useSyncExternalStore(watchWindowsDark, isWindowsDark);
+  const isDark = settings?.theme === "dark" || (settings?.theme !== "light" && windowsDark);
+  const [transparency, saveTransparency] = useBackdropChoice(isDark ? "dark" : "light");
+  const isLoaded = settings !== undefined;
+  const adoptOlderChoice = useEffectEvent(() => {
+    if (settings) adoptBackdropChoice({ backdrop: settings.backdrop, strength: settings.backdropStrength });
+  });
   useEffect(() => {
-    if (backdrop !== undefined) void setBackdrop(backdrop, backdropStrength);
-  }, [backdrop, backdropStrength]);
+    if (isLoaded) adoptOlderChoice();
+  }, [isLoaded]);
+  useEffect(() => {
+    if (isLoaded) void setBackdrop(transparency.backdrop, transparency.strength);
+  }, [isLoaded, transparency]);
 
   useEffect(
     () =>
@@ -224,7 +234,7 @@ export function App() {
         }
       />
       {inSettings ? (
-        <main className="view"><SettingsView settings={settings} info={info} about={self.card} onChange={(part) => void saveSettings(part)} /></main>
+        <main className="view"><SettingsView settings={settings} transparency={transparency} onTransparency={saveTransparency} info={info} about={self.card} onChange={(part) => void saveSettings(part)} /></main>
       ) : place.kind === "history" ? (
         <HistoryView apps={apps} snapshot={snapshot} now={now} only={place.app} onOnly={(app) => setPlace({ kind: "history", app })} />
       ) : (

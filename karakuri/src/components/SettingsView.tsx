@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, RadioCardGroup, SegmentedControl, Select, ToggleSwitch } from "@fuzen/ui/react";
-import { BackdropPicker, setBackdropStrength } from "@fuzen/ui/tauri/react";
+import { BACKDROP_PER_THEME_NOTE, BackdropPicker, type BackdropChoice } from "@fuzen/ui/tauri/react";
 import { api } from "../api";
 import type { AppInfo, Settings, UpdateType } from "../types";
 
@@ -27,31 +27,17 @@ const CHECKS = [
   { value: "0", label: "Only When I Ask" },
 ];
 
-/** The slider shows at once, and is saved once it rests. */
-function Transparency({ settings, onChange }: { settings: Settings; onChange: (part: Partial<Settings>) => void }) {
-  const [moved, setMoved] = useState<number | null>(null);
-  const save = useEffectEvent((backdropStrength: number) => {
-    onChange({ backdropStrength });
-  });
-  useEffect(() => {
-    if (moved === null) return;
-    setBackdropStrength(moved);
-    const rest = window.setTimeout(() => save(moved), 300);
-    return () => window.clearTimeout(rest);
-  }, [moved]);
-  return (
-    <BackdropPicker
-      backdrop={settings.backdrop}
-      strength={moved ?? settings.backdropStrength}
-      onChange={(next) => {
-        if (next.backdrop === settings.backdrop) setMoved(next.strength);
-        else onChange({ backdrop: next.backdrop, backdropStrength: next.strength });
-      }}
-    />
-  );
+interface SettingsViewProps {
+  settings: Settings;
+  /** What the current theme shows behind the window. */
+  transparency: BackdropChoice;
+  info: AppInfo | null;
+  about: ReactNode;
+  onChange: (part: Partial<Settings>) => void;
+  onTransparency: (next: BackdropChoice) => void;
 }
 
-export function SettingsView({ settings, info, about, onChange }: { settings: Settings; info: AppInfo | null; about: ReactNode; onChange: (part: Partial<Settings>) => void }) {
+export function SettingsView({ settings, transparency, info, about, onChange, onTransparency }: SettingsViewProps) {
   const toggle = (key: "keepDotfiles" | "notify" | "keepInTray" | "startWithWindows", label: string) => (
     <ToggleSwitch checked={settings[key]} onChange={(next) => onChange({ [key]: next })} ariaLabel={label} />
   );
@@ -95,8 +81,8 @@ export function SettingsView({ settings, info, about, onChange }: { settings: Se
         <Row label="Theme">
           <SegmentedControl ariaLabel="Theme" value={settings.theme} onChange={(theme) => onChange({ theme })} options={[{ value: "auto", label: "Auto" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
         </Row>
-        <Row label="Window Transparency">
-          <Transparency settings={settings} onChange={onChange} />
+        <Row label="Window Transparency" hint={BACKDROP_PER_THEME_NOTE}>
+          <BackdropPicker {...transparency} onChange={onTransparency} />
         </Row>
       </Group>
       <section className="group">

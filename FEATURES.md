@@ -45,7 +45,7 @@
 ## Appearance
 
 - **Dark and Light** - Follows Windows, or the one you choose.
-- **Window Transparency** - Mica, Mica Alt or Acrylic, on the versions of Windows that have them, with a slider for how clear it is. Menus and dialogs stay solid.
+- **Window Transparency** - Mica, Mica Alt or Acrylic, on the versions of Windows that have them, with a slider for how clear it is. Dark and Light each keep their own. Menus and dialogs stay solid.
 
 ## Not Yet
 

@@ -13,17 +13,17 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
+fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-fuzen-backdrop = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
-tauri-plugin-fuzen-dev = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
-tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
-tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
-tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.21" }
+tauri-plugin-fuzen-backdrop = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
+tauri-plugin-fuzen-dev = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
+tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
+tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.23" }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"

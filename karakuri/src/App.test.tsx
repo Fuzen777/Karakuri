@@ -102,19 +102,20 @@ describe("App", () => {
     expect(notes).toHaveBeenCalledTimes(2);
   });
 
-  it("saves how clear the window is once the slider rests", async () => {
+  it("keeps the window's transparency for each theme", async () => {
     await open("?mica");
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     const slider = await screen.findByRole("slider", { name: "Transparency Strength" });
     expect(slider).toHaveValue("80");
-    fireEvent.change(slider, { target: { value: "50" } });
     fireEvent.change(slider, { target: { value: "35" } });
-    const { api } = await import("./api");
-    expect((await api.snapshot()).settings.backdropStrength).toBe(80);
-    await waitFor(async () => expect((await api.snapshot()).settings.backdropStrength).toBe(35));
-    expect(document.documentElement.style.getPropertyValue("--fui-backdrop-strength")).toBe("0.35");
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--fui-backdrop-strength")).toBe("0.35"));
+    // The choice saved before each theme had its own went to both.
+    fireEvent.click(screen.getByRole("radio", { name: "Light" }));
+    await waitFor(() => expect(screen.getByRole("slider")).toHaveValue("80"));
     fireEvent.click(screen.getByRole("radio", { name: "Off" }));
     await waitFor(() => expect(screen.queryByRole("slider")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    await waitFor(() => expect(screen.getByRole("slider")).toHaveValue("35"));
   });
 
   it("installs an app for you, into its own folder", async () => {

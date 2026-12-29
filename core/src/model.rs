@@ -67,8 +67,9 @@ pub enum SelfUpdate {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: Theme,
+    /// What both themes showed before the window kept a choice for each. It only starts those off now.
     pub backdrop: Backdrop,
-    /// How clear it is, in percent.
+    /// How clear it was, in percent.
     pub backdrop_strength: u8,
     pub view: View,
     pub sort: Sort,

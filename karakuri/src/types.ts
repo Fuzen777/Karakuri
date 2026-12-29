@@ -25,8 +25,9 @@ export type UpdateType = "merge" | "clean";
 
 export interface Settings {
   theme: Theme;
+  /** Only starts off the choices each theme now keeps in the window. */
   backdrop: Backdrop;
-  /** How clear it is, in percent. */
+  /** How clear it was, in percent. */
   backdropStrength: number;
   view: View;
   sort: Sort;

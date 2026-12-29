@@ -36,6 +36,7 @@ Follows the design shared by all Fuzen apps, whose parts come from [Fuzen-Kit](h
 ## Deviations
 
 - **What's New is kept with the library**: the version last seen, the update mode and the toggle are settings of the library rather than of the window, so they follow a portable copy.
+- **Window transparency is kept with the window**, through Fuzen-Kit, so a portable copy opened on another PC starts with the choice its library had before each theme kept its own.
 
 ## App Icon
 
