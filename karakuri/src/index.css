@@ -201,6 +201,7 @@ pre { margin: 6px 0 0; max-height: 150px; overflow: auto; font: 12px/1.5 var(--f
 .setting > span:first-child { min-width: 0; display: flex; flex-direction: column; }
 .setting b { font-weight: 500; }
 .setting small { overflow-wrap: anywhere; }
+.setting .fui-backdrop-picker { align-items: flex-end; }
 .narrow { width: 170px; }
 
 @media (prefers-reduced-motion: reduce) {
