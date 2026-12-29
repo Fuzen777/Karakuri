@@ -37,7 +37,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERENkMzMUMzRDlGMkZFMzUKUldRMS92TFp3ekZzM1FBb0ZSdDA3UEF5QVVWSjNCR3ZMN1h6eVdVbEJ6YjR4alVWZGhOK3B5b1AK",
       "endpoints": ["https://github.com/Fuzen777/Karakuri/releases/latest/download/latest.json"],
       "requireSignedVersion": true
     }
