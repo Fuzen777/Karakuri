@@ -131,8 +131,8 @@ pre { margin: 6px 0 0; max-height: 150px; overflow: auto; font: 12px/1.5 var(--f
 .notes { display: flex; flex-direction: column; gap: 18px; -webkit-user-select: text; user-select: text; }
 .notes-problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .notes-wait { animation: fade 120ms 300ms both; }
-.notes section { display: flex; flex-direction: column; gap: 10px; }
-.notes section + section { padding-top: 16px; border-top: 1px solid var(--fui-border); }
+.notes > section { display: flex; flex-direction: column; gap: 10px; }
+.notes > section + section { padding-top: 16px; border-top: 1px solid var(--fui-border); }
 .notes h3 { display: flex; justify-content: space-between; gap: 12px; }
 .notes h3 small { font-weight: 400; }
 

@@ -37,16 +37,24 @@ function tidy(body: string): string {
 interface Section {
   title: string | null;
   items: string[];
+  /** The title as written, when it was underlined with dashes: they may only have been a separator under some text. */
+  guessedFrom?: string;
 }
+
+const VERSION_TITLE = /^\W*(version|release|v)?\s*v?\d+(\.\d+)*[a-z]?(\s|$)/i;
 
 function split(body: string): Section[] {
   const sections: Section[] = [{ title: null, items: [] }];
   // A blank line ends a paragraph, but not a list item.
   let joins = false;
+  // The line above is a paragraph of its own, so an underline makes it a title.
+  let canBeTitle = false;
   let inCode = false;
   for (const line of tidy(body).split("\n")) {
     const text = line.trim();
     const section = sections[sections.length - 1];
+    const couldBeTitle = canBeTitle;
+    canBeTitle = false;
     if (/^(```|~~~)/.test(text)) {
       inCode = !inCode;
       joins = false;
@@ -58,7 +66,11 @@ function split(body: string): Section[] {
     }
     const heading = /^#{1,6}\s+(.+?)\s*#*$/.exec(text)?.[1] ?? /^(?:\*\*|__)([^*_]+)(?:\*\*|__):?$/.exec(text)?.[1];
     const item = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(text)?.[1];
-    if (!text || /^([-*_=]\s*){3,}$/.test(text)) {
+    if (couldBeTitle && /^(-{2,}|={2,})$/.test(text)) {
+      const written = section.items.pop()!;
+      sections.push({ title: titleCase(plain(written)), items: [], guessedFrom: text.startsWith("-") ? written : undefined });
+      joins = false;
+    } else if (!text || /^([-*_=]\s*){3,}$/.test(text) || /^#{1,6}(\s+#+)?$/.test(text)) {
       joins = false;
     } else if (heading) {
       sections.push({ title: titleCase(plain(heading)), items: [] });
@@ -73,6 +85,8 @@ function split(body: string): Section[] {
     } else {
       section.items.push(text.replace(/^>\s*/, ""));
       joins = true;
+      // A sentence above dashes is only followed by a separator.
+      canBeTitle = text.length <= 60 && !/^>|[.!?,;]$/.test(text);
     }
   }
   return sections;
@@ -85,10 +99,18 @@ function split(body: string): Section[] {
 export function convertNotes({ tag, date, body }: ReleaseNotes): ChangelogRelease {
   const intro: string[] = [];
   const groups: ChangelogGroup[] = [];
-  for (const { title, items } of split(body)) {
-    if (items.length === 0) continue;
+  for (const { title, items, guessedFrom } of split(body)) {
+    if (items.length === 0) {
+      // Nothing was under it, so it was a line of text after all.
+      if (guessedFrom && title && !VERSION_TITLE.test(title)) {
+        const last = groups[groups.length - 1];
+        if (last) last.items.push({ label: null, body: guessedFrom });
+        else intro.push(guessedFrom);
+      }
+      continue;
+    }
     // Notes often open with the version itself, which is already shown above them.
-    if (title === null || /^\W*(version|release|v)?\s*v?\d+(\.\d+)*[a-z]?(\s|$)/i.test(title)) {
+    if (title === null || VERSION_TITLE.test(title)) {
       intro.push(...items);
       continue;
     }

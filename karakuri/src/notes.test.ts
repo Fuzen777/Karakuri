@@ -33,6 +33,24 @@ describe("convertNotes", () => {
     expect(intro.join(" ")).toBe("Hello there");
   });
 
+  it("hides separators and headings without text around a heading", () => {
+    const { intro, groups } = convert("Hello.\n\n##\n---\n## New\n- one\n\n---\n\n## ##\n***\n## Fixed\n---\n- two\n\n<h2></h2>\n<hr>\n\n## Misc\n\n___\n\n- three");
+    expect(intro).toEqual(["Hello."]);
+    expect(groups.map((group) => [group.title, group.items.map((item) => item.body)])).toEqual([["Features", ["one"]], ["Fixed", ["two"]], ["Misc", ["three"]]]);
+  });
+
+  it("reads an underlined line as a heading", () => {
+    const { intro, groups } = convert("Version 2.0\n===\nHello.\n\nAdded\n-----\n- one\n\nother things\n---\n- two");
+    expect(intro).toEqual(["Hello."]);
+    expect(groups.map((group) => [group.kind, group.title, group.items.length])).toEqual([["feature", "Features", 1], ["known", "Other Things", 1]]);
+  });
+
+  it("keeps text that only has a separator under it", () => {
+    const { intro, groups } = convert("Thanks for waiting!\n---\n## Fixed\n- one\n- two\n---\n\nSee you soon\n---\n");
+    expect(intro).toEqual(["Thanks for waiting!"]);
+    expect(groups.map((group) => group.items.map((item) => item.body))).toEqual([["one", "two", "See you soon"]]);
+  });
+
   it("copes with empty notes", () => {
     expect(convert("")).toMatchObject({ intro: [], groups: [] });
   });
