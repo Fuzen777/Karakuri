@@ -222,7 +222,7 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
       {looking ? <div className="working"><ProgressBar value={null} label="Looking Through the Folder" /><small>Looking through the folder</small></div> : null}
       {problem ? <Notice tone="error" title="Couldn't Look in This Folder">{problem}</Notice> : null}
       {found?.length === 0 ? <Notice tone="neutral" title="No New Apps Here">Choose the folder above your apps' own folders. Apps already in a library aren't listed.</Notice> : null}
-      {found && found.length > 0 ? <div className="rows">{found.map((app) => <Row key={app.folder} found={app} line={line} problem={problems[app.folder]} disabled={adding} onState={onState} />)}</div> : null}
+      {found && found.length > 0 ? <div className="rows found-list">{found.map((app) => <Row key={app.folder} found={app} line={line} problem={problems[app.folder]} disabled={adding} onState={onState} />)}</div> : null}
     </Dialog>
   );
 }
