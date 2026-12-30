@@ -85,6 +85,14 @@ describe("App", () => {
     await waitFor(async () => expect(await box("Lantern")).toBeChecked(), { timeout: 3000 });
     expect(await box("Block Launcher")).not.toBeChecked();
     expect(await box("ClipCutter")).toBeDisabled();
+    fireEvent.click(await box("Example"));
+    fireEvent.click(screen.getByRole("button", { name: "Select None" }));
+    expect(await box("Lantern")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Select All" }));
+    expect(await box("Example")).toBeChecked();
+    expect(await box("Lantern")).toBeChecked();
+    expect(await box("Block Launcher")).not.toBeChecked();
+    expect(await box("ClipCutter")).toBeDisabled();
     // A doubtful one only once it's ticked.
     fireEvent.click(await box("Block Launcher"));
     await waitFor(async () => expect(await box("block-launcher")).toBeChecked(), { timeout: 3000 });

@@ -42,21 +42,22 @@ class Line {
 
 interface RowState {
   draft: Draft;
-  isTicked: boolean;
+  isReady: boolean;
 }
 
 interface RowProps {
   found: Candidate;
   line: Line;
+  chosen: boolean;
+  setChosen: (chosen: boolean) => void;
   problem: string | undefined;
   disabled: boolean;
   onState: (folder: string, state: RowState) => void;
 }
 
-function Row({ found, line, problem, disabled, onState }: RowProps) {
+function Row({ found, line, chosen, setChosen, problem, disabled, onState }: RowProps) {
   const form = useForm(null, found);
   const { draft, detected } = form;
-  const [chosen, setChosen] = useState<boolean | null>(null);
   const [isOpen, setOpen] = useState(false);
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -76,8 +77,7 @@ function Row({ found, line, problem, disabled, onState }: RowProps) {
   }, [found.isSure]);
 
   const isReady = isComplete(form);
-  const isTicked = (chosen ?? found.isSure) && isReady;
-  useEffect(() => onState(found.folder, { draft, isTicked }), [onState, found.folder, draft, isTicked]);
+  useEffect(() => onState(found.folder, { draft, isReady }), [onState, found.folder, draft, isReady]);
 
   const toggle = async (next: boolean) => {
     setChosen(next);
@@ -110,7 +110,7 @@ function Row({ found, line, problem, disabled, onState }: RowProps) {
   return (
     <div className="row found">
       <div className="found-main">
-        <input type="checkbox" aria-label={draft.name || found.name} checked={isTicked} disabled={disabled || form.busy !== null || (needsSearch && !isReady)} onChange={(event) => void toggle(event.target.checked)} />
+        <input type="checkbox" aria-label={draft.name || found.name} checked={chosen && isReady} disabled={disabled || form.busy !== null || (needsSearch && !isReady)} onChange={(event) => void toggle(event.target.checked)} />
         <span className="name">
           <b data-tooltip={found.folder}>{draft.name || found.name}</b>
           <small data-problem={Boolean(form.errors.page ?? form.errors.folder) || undefined}>{about}</small>
@@ -148,6 +148,7 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
   const [found, setFound] = useState<Candidate[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
+  const [choices, setChoices] = useState<Record<string, boolean>>({});
   const [states, setStates] = useState<Record<string, RowState>>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
@@ -165,6 +166,7 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
     setLine(new Line());
     setFolder(chosen);
     setFound(null);
+    setChoices({});
     setStates({});
     setProblems({});
     setProblem(null);
@@ -178,7 +180,17 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
     }
   };
 
-  const ticked = (found ?? []).filter((app) => states[app.folder]?.isTicked);
+  const chosen = (app: Candidate) => choices[app.folder] ?? app.isSure;
+  const ready = (found ?? []).filter((app) => states[app.folder]?.isReady);
+  const ticked = ready.filter(chosen);
+  const toggleReady = () => {
+    const select = ticked.length === 0;
+    setChoices((before) => {
+      const next = { ...before };
+      for (const app of ready) next[app.folder] = select;
+      return next;
+    });
+  };
   const add = async () => {
     setAdding(true);
     setProblems({});
@@ -208,6 +220,9 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
       footer={
         <>
           {found && found.length > 0 ? <small aria-live="polite">{ticked.length} of {found.length} ticked</small> : null}
+          {found && found.length > 0 ? (
+            <Button size="sm" variant="ghost" disabled={adding || ready.length === 0} onClick={toggleReady}>{ticked.length ? "Select None" : "Select All"}</Button>
+          ) : null}
           <span className="spacer" />
           <Button size="md" variant="ghost" onClick={close}>Cancel</Button>
           <Button size="md" variant={ticked.length > 0 ? "primary" : "secondary"} disabled={ticked.length === 0} loading={adding} onClick={() => void add()}>{ticked.length > 0 ? `Add ${count(ticked.length, "App")}` : "Add Apps"}</Button>
@@ -222,7 +237,7 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
       {looking ? <div className="working"><ProgressBar value={null} label="Looking Through the Folder" /><small>Looking through the folder</small></div> : null}
       {problem ? <Notice tone="error" title="Couldn't Look in This Folder">{problem}</Notice> : null}
       {found?.length === 0 ? <Notice tone="neutral" title="No New Apps Here">Choose the folder above your apps' own folders. Apps already in a library aren't listed.</Notice> : null}
-      {found && found.length > 0 ? <div className="rows found-list">{found.map((app) => <Row key={app.folder} found={app} line={line} problem={problems[app.folder]} disabled={adding} onState={onState} />)}</div> : null}
+      {found && found.length > 0 ? <div className="rows found-list">{found.map((app) => <Row key={app.folder} found={app} line={line} chosen={chosen(app)} setChosen={(value) => setChoices((before) => ({ ...before, [app.folder]: value }))} problem={problems[app.folder]} disabled={adding} onState={onState} />)}</div> : null}
     </Dialog>
   );
 }
