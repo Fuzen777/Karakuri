@@ -7,6 +7,7 @@ import type { AppInfo, Candidate, Detected, Draft, HistoryEntry, IconChoice, Ico
 export interface Api {
   appInfo(): Promise<AppInfo>;
   snapshot(): Promise<Snapshot>;
+  dismissSuggestions(names: string[]): Promise<void>;
   saveSettings(settings: Settings): Promise<void>;
   /** Changes the window behind the page to light or dark. */
   showTheme(theme: Theme): Promise<void>;
@@ -64,6 +65,7 @@ function follow<T>(event: string, react: (payload: T) => void): () => void {
 const desktop: Api = {
   appInfo: () => invoke("app_info"),
   snapshot: () => invoke("snapshot"),
+  dismissSuggestions: (names) => invoke("dismiss_suggestions", { names }),
   saveSettings: (settings) => invoke("save_settings", { settings }),
   showTheme: (theme) => invoke("show_theme", { theme }),
   check: () => invoke("check"),

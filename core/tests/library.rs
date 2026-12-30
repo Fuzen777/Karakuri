@@ -341,6 +341,45 @@ fn an_app_that_stays_open_is_never_forced_nor_changed() {
 }
 
 #[test]
+fn copied_links_are_opt_in_local_and_only_pending_until_tracked_or_dismissed() {
+    let world = World::new();
+    let manager = &world.manager;
+    let copy = |text| manager.suggest_copied_links(text).unwrap();
+    let watch = |enabled| {
+        let mut settings = manager.settings();
+        settings.watch_clipboard = enabled;
+        manager.set_settings(settings).unwrap();
+    };
+    copy("https://github.com/someone/app");
+    watch(true);
+    for text in [
+        "owner/name",
+        "github.com/owner/name",
+        "try https://github.com/a/b",
+        "https://github.com.evil/a/b",
+        "https://github.com/orgs/name",
+        "https://github.com/a/b https://other.example/x",
+    ] {
+        copy(text);
+    }
+    assert!(manager.snapshot().suggestions.is_empty());
+    copy("https://github.com/Someone/App/releases/tag/v1?secret=hidden#notes\nHTTP://WWW.GITHUB.COM/tool/Other.git");
+    copy("https://github.com/someone/app");
+    assert_eq!(manager.snapshot().suggestions, ["Someone/App", "tool/Other"]);
+    let saved = fs::read_to_string(world.temp.path().join("data/library.json")).unwrap();
+    assert!(!saved.contains("hidden"));
+    manager.dismiss_suggestions(&["tool/Other".into()]).unwrap();
+    copy("https://github.com/tool/Other");
+    manager.add(world.draft()).unwrap();
+    copy("https://github.com/SOMEONE/APP");
+    watch(false);
+    copy("https://github.com/another/app");
+    assert_eq!(open(&world.temp, &world.fake, &world.events).snapshot().suggestions, ["tool/Other"]);
+    manager.dismiss_suggestions(&["tool/Other".into()]).unwrap();
+    assert!(manager.snapshot().suggestions.is_empty());
+}
+
+#[test]
 fn only_apps_nobody_looks_after_are_found() {
     let world = World::new();
     let app = |name: &str| {

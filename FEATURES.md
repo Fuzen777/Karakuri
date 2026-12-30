@@ -2,6 +2,7 @@
 
 ## Library
 
+- **Suggest Apps From the Clipboard** - Off by default under Settings → New Apps. While Karakuri runs, including in the tray, copy one or more GitHub links separated by whitespace. Pending keeps only untracked repository names across restarts. Add opens setup for each selected app in turn. Cancel leaves unfinished suggestions available. Dismiss one, selected or all suggestions, or copy a link again to bring it back. Turning monitoring off keeps the list. Suggestions stay local until you start setup.
 - **Any GitHub App** - Paste the address of an app's GitHub page. The app finds its releases and suggests the right file: a zip or a 7z, a program that runs without installing, or an installer.
 - **Add App Progress** - Follow three steps to add an existing app or two to install one. Completed steps turn green, and the form slides forward or back unless you prefer reduced motion.
 - **Find Apps in a Folder** - Choose a folder to scan its app folders, or choose one `.exe` to use its containing folder and the selected program. Lists matches with the GitHub page, file, program and version it worked out for each. The results scroll independently so the folder picker and Add button stay visible. Select All ticks only apps ready to add. Select None clears the selection. You can edit each app first. It never searches GitHub for a name unless you click Search GitHub on that app.

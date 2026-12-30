@@ -262,6 +262,8 @@ function InstallProgress({ name, installing }: { name: string; installing: Insta
 }
 
 interface AddDialogProps {
+  repository?: string;
+  onAdded: () => void;
   settings: Settings;
   installing: Installing | null;
   onSettings: (part: Partial<Settings>) => void;
@@ -269,8 +271,8 @@ interface AddDialogProps {
   onClose: () => void;
 }
 
-export function AddDialog({ settings, installing, onSettings, onOpen, onClose }: AddDialogProps) {
-  const form = useForm(null);
+export function AddDialog({ repository, onAdded, settings, installing, onSettings, onOpen, onClose }: AddDialogProps) {
+  const form = useForm(null, undefined, repository ? `https://github.com/${repository}` : "");
   const [step, setStep] = useState(0);
   const [installs, setInstalls] = useState(false);
   const [place, setPlace] = useState<string | null>(null);
@@ -291,8 +293,8 @@ export function AddDialog({ settings, installing, onSettings, onOpen, onClose }:
         onClose={onClose}
         footer={
           <>
-            <Button size="md" variant="ghost" onClick={onClose}>Done</Button>
-            <Button size="md" variant="primary" autoFocus onClick={() => { onOpen(installed.id); onClose(); }}>Open App</Button>
+            <Button size="md" variant="ghost" onClick={onAdded}>Done</Button>
+            <Button size="md" variant="primary" autoFocus onClick={() => { onOpen(installed.id); onAdded(); }}>Open App</Button>
           </>
         }
       >
@@ -319,7 +321,7 @@ export function AddDialog({ settings, installing, onSettings, onOpen, onClose }:
     if (step === 1 && installs) return install();
     if (step < 2) return setStep(step + 1);
     const id = await form.run("save", "save", () => api.addApp(draft));
-    if (id) onClose();
+    if (id) onAdded();
   };
   return (
     <Dialog

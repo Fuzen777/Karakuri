@@ -5,7 +5,7 @@ import type { Backdrop } from "@fuzen/ui/core";
 export type Theme = "auto" | "light" | "dark";
 export type View = "list" | "cards" | "tiles";
 export type Sort = "name" | "lastUpdated" | "latestRelease" | "author";
-export type Group = "needsYou" | "updates" | "current";
+export type Group = "pending" | "needsYou" | "updates" | "current";
 /** An app's folder, and the page it seems to come from. */
 export interface Candidate {
   selectedProgram?: string;
@@ -37,6 +37,7 @@ export interface Settings {
   keepDotfiles: boolean;
   checkHours: number;
   notify: boolean;
+  watchClipboard: boolean;
   keepInTray: boolean;
   startWithWindows: boolean;
   /** Where new apps get their own folder. */
@@ -148,6 +149,7 @@ export interface TrackedApp extends Draft {
 }
 
 export interface Snapshot {
+  suggestions: string[];
   apps: TrackedApp[];
   installing: Installing | null;
   settings: Settings;

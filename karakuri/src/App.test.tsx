@@ -48,6 +48,43 @@ describe("App", () => {
     expect(await screen.findByText("No Apps Yet")).toBeInTheDocument();
   });
 
+  it("walks through pending links and leaves unfinished suggestions on cancel", async () => {
+    await open("?empty&pending");
+    const { api } = await import("./api");
+    const detect = vi.spyOn(api, "detect");
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "maker/Lantern" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "studio/ClipCutter" }));
+    click("Add Selected (2)…");
+    const page = () => screen.getByRole("textbox", { name: "GitHub Page" });
+    expect(page()).toHaveValue("https://github.com/maker/Lantern");
+    expect(detect).not.toHaveBeenCalled();
+    click("Detect");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
+    click("Next");
+    click("Browse…");
+    await screen.findByText("Read from the program.");
+    click("Next");
+    click("Add App");
+    await waitFor(() => expect(page()).toHaveValue("https://github.com/studio/ClipCutter"));
+    click("Cancel");
+    expect((await api.snapshot()).suggestions).toEqual(["studio/ClipCutter", "someone/Notebook"]);
+    click("Dismiss Selected");
+    await waitFor(() => expect(screen.queryByText("studio/ClipCutter")).not.toBeInTheDocument());
+    click("Dismiss someone/Notebook");
+    await waitFor(() => expect(screen.queryByText("Pending")).not.toBeInTheDocument());
+  });
+
+  it("collapses Pending and dismisses all suggestions with monitoring off", async () => {
+    await open("?empty&pending");
+    const heading = await screen.findByRole("button", { name: /Pending/ });
+    fireEvent.click(heading);
+    await waitFor(() => expect(heading).toHaveAttribute("aria-expanded", "false"));
+    fireEvent.click(heading);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss All" }));
+    await waitFor(() => expect(heading).not.toBeInTheDocument());
+  });
+
   it("adds an app in three steps, protecting what looks like data", async () => {
     await open("?empty");
     fireEvent.click(await screen.findByRole("button", { name: "Add App…" }));

@@ -12,3 +12,4 @@ pub mod program;
 pub mod shortcut;
 pub mod source;
 pub mod store;
+mod suggestions;

@@ -48,6 +48,7 @@ pub enum Sort {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Group {
+    Pending,
     NeedsYou,
     Updates,
     Current,
@@ -80,6 +81,7 @@ pub struct Settings {
     /// Hours between checks. 0 only checks when asked.
     pub check_hours: u32,
     pub notify: bool,
+    pub watch_clipboard: bool,
     /// Closing the window keeps the app in the tray, so it can go on checking.
     pub keep_in_tray: bool,
     pub start_with_windows: bool,
@@ -120,6 +122,7 @@ impl Default for Settings {
             keep_dotfiles: true,
             check_hours: 12,
             notify: true,
+            watch_clipboard: false,
             keep_in_tray: true,
             start_with_windows: false,
             apps_folder: None,
@@ -394,6 +397,7 @@ pub struct Installed {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    pub suggestions: Vec<String>,
     pub apps: Vec<AppView>,
     pub installing: Option<InstallView>,
     pub settings: Settings,

@@ -5,9 +5,9 @@ import type { Candidate, Detected, Draft, Inspected, PatternMatch, TrackedApp } 
 const EMPTY: Draft = { name: "", repository: "", pattern: "", avoid: [], folder: "", program: "", protected: [], updateType: null, reopen: true, preReleases: false, installed: "" };
 
 /** Editing an app, adding one, or adding one that was `found`. */
-export function useForm(app: TrackedApp | null, found?: Candidate) {
+export function useForm(app: TrackedApp | null, found?: Candidate, initialPage = "") {
   const [draft, setDraft] = useState<Draft>(app ?? (found ? { ...EMPTY, folder: found.folder } : EMPTY));
-  const [page, setPage] = useState((app ?? found)?.repository ? `https://github.com/${(app ?? found)?.repository}` : "");
+  const [page, setPage] = useState((app ?? found)?.repository ? `https://github.com/${(app ?? found)?.repository}` : initialPage);
   const [detected, setDetected] = useState<Detected | null>(null);
   const [inspected, setInspected] = useState<Inspected | null>(null);
   const [busy, setBusy] = useState<"detect" | "inspect" | "save" | null>(null);

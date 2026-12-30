@@ -16,6 +16,8 @@ use crate::model::{Profile, Settings, UnfinishedInstall};
 pub struct Library {
     pub settings: Settings,
     pub apps: Vec<Profile>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<String>,
     /// Still set at the next start if an install was cut short.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installing: Option<UnfinishedInstall>,

@@ -1,5 +1,6 @@
 //! The window, the tray and the notifications around [`updater_core::manager::Manager`].
 
+mod clipboard;
 mod data_folder;
 mod self_update;
 mod startup;
@@ -44,6 +45,7 @@ const BACKGROUND: &str = "--background";
 
 pub struct Shared {
     pub manager: Arc<Manager>,
+    clipboard: std::sync::Mutex<Option<clipboard::Watcher>>,
     /// Quitting for good, rather than going to the tray.
     leaving: AtomicBool,
     asking: AtomicBool,
@@ -87,6 +89,11 @@ async fn snapshot(shared: State<'_, Shared>) -> Answer<Snapshot> {
 }
 
 #[tauri::command]
+async fn dismiss_suggestions(shared: State<'_, Shared>, names: Vec<String>) -> Answer<()> {
+    shared.manager.dismiss_suggestions(&names)
+}
+
+#[tauri::command]
 async fn save_settings(app: AppHandle, shared: State<'_, Shared>, settings: Settings) -> Answer<()> {
     let before = shared.manager.settings();
     if before.start_with_windows != settings.start_with_windows && !IS_DEV_BUILD {
@@ -94,7 +101,17 @@ async fn save_settings(app: AppHandle, shared: State<'_, Shared>, settings: Sett
         let changed = if settings.start_with_windows { startup.enable() } else { startup.disable() };
         changed.map_err(|error| format!("Couldn't change what starts with Windows: {error}"))?;
     }
+    let mut watcher = shared.clipboard.lock().unwrap_or_else(|error| error.into_inner());
+    let start = if settings.watch_clipboard && watcher.is_none() {
+        Some(clipboard::Watcher::start(Arc::clone(&shared.manager))?)
+    } else {
+        None
+    };
     shared.manager.set_settings(settings.clone())?;
+    if !settings.watch_clipboard || start.is_some() {
+        *watcher = start;
+    }
+    drop(watcher);
     // The page asks for light or dark itself, once its reveal hides the change. Auto can't wait: the page reads what
     // Windows uses from the window.
     if settings.theme == Theme::Auto { show_theme(app, Theme::Auto) } else { Ok(()) }
@@ -583,7 +600,20 @@ pub fn run() {
             let _ = started.set(Arc::clone(&manager));
             app.handle().fuzen_updater_set_mode(self_update::mode(manager.settings().self_update));
             self_update::follow(app.handle(), Arc::clone(&manager));
+            let clipboard = if manager.settings().watch_clipboard {
+                match clipboard::Watcher::start(Arc::clone(&manager)) {
+                    Ok(watcher) => Some(watcher),
+                    Err(error) => {
+                        eprintln!("{error}");
+                        let _ = manager.set_settings(Settings { watch_clipboard: false, ..manager.settings() });
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             app.manage(Shared {
+                clipboard: std::sync::Mutex::new(clipboard),
                 manager: Arc::clone(&manager),
                 leaving: AtomicBool::new(false),
                 asking: AtomicBool::new(false),
@@ -621,6 +651,7 @@ pub fn run() {
             app_info,
             snapshot,
             save_settings,
+            dismiss_suggestions,
             show_theme,
             check,
             detect,

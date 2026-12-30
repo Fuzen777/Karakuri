@@ -38,7 +38,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({ settings, transparency, info, about, onChange, onTransparency }: SettingsViewProps) {
-  const toggle = (key: "keepDotfiles" | "notify" | "keepInTray" | "startWithWindows", label: string) => (
+  const toggle = (key: "watchClipboard" | "keepDotfiles" | "notify" | "keepInTray" | "startWithWindows", label: string) => (
     <ToggleSwitch checked={settings[key]} onChange={(next) => onChange({ [key]: next })} ariaLabel={label} />
   );
   const chooseAppsFolder = async () => {
@@ -66,6 +66,7 @@ export function SettingsView({ settings, transparency, info, about, onChange, on
         <Row label="Keep Dotfiles in Clean Updates" hint="Files and folders starting with a dot, at the top of an app's folder, are often your settings.">{toggle("keepDotfiles", "Keep Dotfiles in Clean Updates")}</Row>
       </Group>
       <Group title="New Apps">
+        <Row label="Suggest Apps From the Clipboard" hint="While Karakuri runs, save repository names from newly copied GitHub links in Pending. GitHub is contacted only during setup. Turning this off keeps existing suggestions.">{toggle("watchClipboard", "Suggest Apps From the Clipboard")}</Row>
         <Row label="Apps Folder" hint={settings.appsFolder ?? "Each app you install gets its own folder in it."}>
           <Button size="md" onClick={() => void chooseAppsFolder()}>{settings.appsFolder ? "Change…" : "Choose…"}</Button>
         </Row>

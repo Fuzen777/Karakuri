@@ -30,3 +30,9 @@ tauri-plugin-window-state = "2"
 updater-core = { path = "../../core" }
 update-engine = { path = "../../engine" }
 windows-registry = "0.6"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_UI_WindowsAndMessaging",
+] }

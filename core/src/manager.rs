@@ -388,7 +388,14 @@ impl Manager {
             })
             .collect();
         let installing = live.installing.as_ref().map(|installing| installing.view.clone());
-        Snapshot { apps, installing, settings: library.settings, checking: live.checking, checked_at }
+        Snapshot {
+            apps,
+            installing,
+            suggestions: library.suggestions,
+            settings: library.settings,
+            checking: live.checking,
+            checked_at,
+        }
     }
 
     pub fn settings(&self) -> Settings {
@@ -464,6 +471,11 @@ impl Manager {
             let mut library = lock(&self.library);
             let mut changed = library.clone();
             change(&mut changed);
+            if !changed.suggestions.is_empty() {
+                changed
+                    .suggestions
+                    .retain(|name| !changed.apps.iter().any(|app| app.draft.repository.eq_ignore_ascii_case(name)));
+            }
             self.store.save_library(&changed).map_err(|error| format!("Couldn't save your apps: {error}"))?;
             self.neighbor.publish(&changed);
             *library = changed;

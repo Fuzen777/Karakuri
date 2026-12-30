@@ -36,7 +36,7 @@ const SORTS: readonly { value: Sort; label: string }[] = [
 type Place = { kind: "library" | "settings" } | { kind: "history"; app: string | null };
 const LIBRARY: Place = { kind: "library" };
 
-type Open = { kind: "add" | "find" } | { kind: "edit" | "icon" | "notes" | "review" | "remove" | "restore"; id: string } | null;
+type Open = { kind: "add"; queue?: string[] } | { kind: "find" } | { kind: "edit" | "icon" | "notes" | "review" | "remove" | "restore"; id: string } | null;
 
 function useSnapshot() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -184,6 +184,13 @@ export function App() {
     );
   }
 
+  const queue = open?.kind === "add" ? open.queue : undefined;
+  const nextSuggestion = () => {
+    const remaining = queue?.slice(1).filter((name) => snapshot.suggestions.includes(name));
+    // A save can finish after the user cancelled the sequence.
+    setOpen((current) => current !== open ? current : remaining?.length ? { kind: "add", queue: remaining } : null);
+  };
+
   const devPill = info?.isDev ? <span className="fui-dev-pill">Dev</span> : null;
 
   const actions: AppActions = {
@@ -263,11 +270,11 @@ export function App() {
             ) : null}
             {waiting > 1 ? <Button size="sm" variant="primary" onClick={() => { setClosedReviews([]); void api.updateAll(); }}>Update All</Button> : null}
           </div>
-          <main className="view"><Library view={settings.view} sort={settings.sort} apps={apps} actions={actions} collapsed={settings.collapsedGroups} onCollapse={(collapsedGroups) => void saveSettings({ collapsedGroups })} onAdd={() => setOpen({ kind: "add" })} onFind={() => setOpen({ kind: "find" })} /></main>
+          <main className="view"><Library suggestions={snapshot.suggestions} onSetup={(queue) => setOpen({ kind: "add", queue })} onDismiss={(names) => void attempt("Couldn't Dismiss Suggestions", api.dismissSuggestions(names))} view={settings.view} sort={settings.sort} apps={apps} actions={actions} collapsed={settings.collapsedGroups} onCollapse={(collapsedGroups) => void saveSettings({ collapsedGroups })} onAdd={() => setOpen({ kind: "add" })} onFind={() => setOpen({ kind: "find" })} /></main>
         </>
       )}
 
-      {open?.kind === "add" ? <AddDialog settings={settings} installing={snapshot.installing} onSettings={(part) => void saveSettings(part)} onOpen={(id) => void attempt("Couldn't Open the App", api.openApp(id))} onClose={close} /> : null}
+      {open?.kind === "add" ? <AddDialog key={queue?.[0]} repository={queue?.[0]} onAdded={nextSuggestion} settings={settings} installing={snapshot.installing} onSettings={(part) => void saveSettings(part)} onOpen={(id) => void attempt("Couldn't Open the App", api.openApp(id))} onClose={close} /> : null}
       {open?.kind === "find" ? <FindDialog start={settings.appsFolder} onAdded={(names) => show({ tone: "success", title: `Added ${names.length === 1 ? names[0] : count(names.length, "App")}`, message: names.length === 1 ? undefined : names.join(", ") })} onClose={close} /> : null}
       {open?.kind === "edit" && shown ? <EditDialog app={shown} standard={settings.defaultUpdateType} onClose={close} /> : null}
       {open?.kind === "icon" && shown ? <IconDialog app={shown} onClose={close} /> : null}

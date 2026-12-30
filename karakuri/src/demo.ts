@@ -30,6 +30,7 @@ function pretend(id: string, name: string, repository: string, installed: string
 }
 
 const state: Snapshot = {
+  suggestions: query.has("pending") ? ["maker/Lantern", "studio/ClipCutter", "someone/Notebook"] : [],
   apps: [
     pretend("example", "Example Studio", "examplestudio/example", "v694a", "v700", { kind: "update" }, { updatedAt: 1_795_000_000, releasedAt: "2026-12-23T18:00:00Z", protected: ["db"], pattern: "Example.Studio.*.-.Windows.-.Extract.only.zip", downloadSize: 343 * MB }),
     pretend("sharex", "ShareX", "ShareX/ShareX", "v17.0.0", "v18.0.1", { kind: "working", step: query.has("resuming") ? "resuming" : "downloading", done: 21 * MB, total: 62 * MB, restoring: false }),
@@ -39,7 +40,7 @@ const state: Snapshot = {
     pretend("ditto", "Ditto", "sabrogden/Ditto", "3.25.76", "3.25.76", { kind: "done", from: "3.24.0", to: "3.25.76", restored: false }, { restorable: "3.24.0", updatedAt: 1_797_000_000, releasedAt: "2026-12-27T18:00:00Z" }),
     pretend("everything", "A Program with a Very Long Name for Its Tile", "someone-with-a-long-name/a-very-long-repository-name", "1.2.0", "1.3.0", { kind: "review", review: { ...review, protected: [], worthProtecting: query.has("installer") ? [] : ["profiles"], checksum: false, installer: query.has("installer") ? { silent: true } : null } }),
   ],
-  settings: { theme: "dark", backdrop: query.has("mica") ? "mica" : "solid", backdropStrength: 80, view: "cards", sort: "name", collapsedGroups: [], defaultUpdateType: "merge", keepDotfiles: true, checkHours: 12, notify: true, keepInTray: true, startWithWindows: false, appsFolder: null, shortcuts: { startMenu: true, desktop: true }, selfUpdate: "notify", showWhatsNew: true, seenVersion: query.has("updated") ? "0.2.0" : "0.4.0" },
+  settings: { theme: "dark", backdrop: query.has("mica") ? "mica" : "solid", backdropStrength: 80, view: "cards", sort: "name", collapsedGroups: [], defaultUpdateType: "merge", keepDotfiles: true, checkHours: 12, notify: true, watchClipboard: false, keepInTray: true, startWithWindows: false, appsFolder: null, shortcuts: { startMenu: true, desktop: true }, selfUpdate: "notify", showWhatsNew: true, seenVersion: query.has("updated") ? "0.2.0" : "0.4.0" },
   installing: null,
   checking: false,
   checkedAt: Math.floor(Date.now() / 1000) - 720,
@@ -102,6 +103,10 @@ const FILES: DetectedFile[] = [
   { name: "Example.Studio.700.-.Linux.-.Executable.tar.zst", size: 310 * MB, pattern: "Example.Studio.*.-.Linux.-.Executable.tar.zst", kind: null },
 ];
 
+function forgetSuggestion(repository: string) {
+  state.suggestions = state.suggestions.filter((name) => name.toLowerCase() !== repository.toLowerCase());
+}
+
 const toDraft = (draft: Draft): TrackedApp => ({ ...draft, id: draft.repository, icon: { kind: "automatic" }, latest: "v700", downloadSize: 343 * MB, kind: "archive", releasedAt: null, updatedAt: null, hasUpdate: draft.installed !== "v700", skipped: false, restorable: null, status: { kind: draft.installed === "v700" ? "current" : "update" }, checkProblem: null });
 
 const CHANGELOG = `# Changelog
@@ -149,6 +154,10 @@ export const demo: Api = {
   pretend: { updater: query.has("dev") ? null : updater, changelog: CHANGELOG.slice(CHANGELOG.indexOf("## 0.4.0")) },
   appInfo: async () => ({ version: "0.4.0", isDev: query.has("dev"), dataFolder: "D:\\Apps\\Karakuri\\data", updatesItself: !query.has("dev") }),
   snapshot: async () => structuredClone(state),
+  dismissSuggestions: async (names) => {
+    state.suggestions = state.suggestions.filter((name) => !names.includes(name));
+    changed();
+  },
   saveSettings: async (settings) => { state.settings = settings; changed(); },
   showTheme: async () => {},
   check: async () => { state.checking = true; changed(); await pause(900); state.checking = false; state.checkedAt = Date.now() / 1000; changed(); },
@@ -183,7 +192,7 @@ export const demo: Api = {
     return [at("Example", "examplestudio/example", true), at("Lantern", "someone/Lantern", true), at("Block Launcher", "someone/block-launcher", false), at("ClipCutter", null, false), at("ShareX", null, false)];
   },
   search: async (name) => { await pause(300); return name === "ShareX" ? [] : [{ repository: `maker/${name.toLowerCase()}`, about: "Cuts clips out of videos", stars: 31204 }, { repository: `someone/${name}-portable`, about: null, stars: 12 }]; },
-  addApp: async (draft) => { state.apps = [...state.apps, toDraft(draft)]; changed(); return draft.repository; },
+  addApp: async (draft) => { forgetSuggestion(draft.repository); state.apps = [...state.apps, toDraft(draft)]; changed(); return draft.repository; },
   installApp: async (draft) => {
     const picking = new Promise<string | null>((done) => { answer = done; });
     let cancelled = false;
@@ -197,13 +206,14 @@ export const demo: Api = {
     changed();
     const program = await picking;
     state.installing = null;
+    if (program) forgetSuggestion(draft.repository);
     if (program) state.apps = [...state.apps, toDraft({ ...draft, program, installed: "v700" })];
     changed();
     return program ? { id: draft.repository, missedShortcuts: false } : null;
   },
   pickProgram: async (path) => answer(path),
   cancelInstall: async () => answer(null),
-  editApp: async (id, draft) => { state.apps = state.apps.map((app) => (app.id === id ? { ...app, ...draft } : app)); changed(); },
+  editApp: async (id, draft) => { forgetSuggestion(draft.repository); state.apps = state.apps.map((app) => (app.id === id ? { ...app, ...draft } : app)); changed(); },
   removeApp: async (id) => { state.apps = state.apps.filter((app) => app.id !== id); changed(); },
   skipVersion: async (id, skip) => set(id, { kind: skip ? "current" : "update" }, { skipped: skip }),
   notes: async () => [{ tag: "v700", date: "2026-12-23T18:00:00Z", body: NOTES }, { tag: "v699", date: "2026-12-16T18:00:00Z", body: "Small fixes only." }],

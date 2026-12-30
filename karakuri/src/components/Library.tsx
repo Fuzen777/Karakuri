@@ -152,7 +152,46 @@ function Section({ label, count, open, onToggle, children }: { label: string; co
   );
 }
 
-interface LibraryProps extends ViewProps {
+interface SuggestionsProps {
+  suggestions: string[];
+  onSetup: (queue: string[]) => void;
+  onDismiss: (names: string[]) => void;
+}
+
+function Suggestions({ suggestions, onSetup, onDismiss }: SuggestionsProps) {
+  const [checked, setChecked] = useState<string[]>([]);
+  const selected = suggestions.filter((name) => checked.includes(name));
+  const dismiss = (names: string[]) => {
+    setChecked(checked.filter((name) => !names.includes(name)));
+    onDismiss(names);
+  };
+  return (
+    <div className="rows">
+      {suggestions.map((name) => (
+        <div className="row suggestion" key={name}>
+          <label>
+            <input type="checkbox" checked={selected.includes(name)} onChange={(event) => setChecked(event.target.checked ? [...selected, name] : selected.filter((item) => item !== name))} />
+            <span className="name"><b data-tooltip={name}>{name}</b></span>
+          </label>
+          <Button size="sm" variant="ghost" aria-label={`Dismiss ${name}`} onClick={() => dismiss([name])}>Dismiss</Button>
+          <Button size="sm" aria-label={`Add ${name}`} onClick={() => onSetup([name])}>Add…</Button>
+        </div>
+      ))}
+      {suggestions.length > 1 ? (
+        <div className="row suggestion">
+          <Button size="sm" variant="ghost" onClick={() => dismiss(suggestions)}>Dismiss All</Button>
+          <span className="spacer" />
+          {selected.length ? <>
+            <Button size="sm" variant="ghost" onClick={() => dismiss(selected)}>Dismiss Selected</Button>
+            <Button size="sm" onClick={() => onSetup(selected)}>Add Selected ({selected.length})…</Button>
+          </> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface LibraryProps extends ViewProps, SuggestionsProps {
   view: View;
   sort: Sort;
   collapsed: readonly Group[];
@@ -161,29 +200,33 @@ interface LibraryProps extends ViewProps {
   onFind: () => void;
 }
 
-export function Library({ view, sort, apps, actions, collapsed, onCollapse, onAdd, onFind }: LibraryProps) {
-  if (apps.length === 0) {
-    return (
-      <div className="empty">
-        <PackageOpen size={26} aria-hidden="true" />
-        <h2>No Apps Yet</h2>
-        <small>Add an app from its GitHub page, and its updates will show up here.</small>
-        <div className="empty-actions">
-          <Button size="sm" icon={<FolderSearch size={14} />} onClick={onFind}>Find Apps in a Folder…</Button>
-          <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={onAdd}>Add App…</Button>
-        </div>
-      </div>
-    );
-  }
+export function Library({ view, sort, apps, actions, collapsed, onCollapse, onAdd, onFind, suggestions, onSetup, onDismiss }: LibraryProps) {
+  const toggle = (id: Group) => onCollapse(collapsed.includes(id) ? collapsed.filter((other) => other !== id) : [...collapsed, id]);
   const Shown = { list: ListView, cards: CardView, tiles: TileView }[view];
   return (
     <div className="library">
+      {suggestions.length > 0 ? (
+        <Section label="Pending" count={suggestions.length} open={!collapsed.includes("pending")} onToggle={() => toggle("pending")}>
+          <Suggestions suggestions={suggestions} onSetup={onSetup} onDismiss={onDismiss} />
+        </Section>
+      ) : null}
+      {apps.length === 0 ? (
+        <div className="empty">
+          <PackageOpen size={26} aria-hidden="true" />
+          <h2>No Apps Yet</h2>
+          <small>Add an app from its GitHub page, and its updates will show up here.</small>
+          <div className="empty-actions">
+            <Button size="sm" icon={<FolderSearch size={14} />} onClick={onFind}>Find Apps in a Folder…</Button>
+            <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={onAdd}>Add App…</Button>
+          </div>
+        </div>
+      ) : null}
       {GROUPS.map(({ id, label }) => {
         const members = apps.filter((app) => groupOf(app) === id);
         if (members.length === 0) return null;
         const open = !collapsed.includes(id);
         return (
-          <Section key={id} label={label} count={members.length} open={open} onToggle={() => onCollapse(open ? [...collapsed, id] : collapsed.filter((other) => other !== id))}>
+          <Section key={id} label={label} count={members.length} open={open} onToggle={() => toggle(id)}>
             {sort === "author" ? (
               <div className="authors">
                 {byAuthor(members).map((group) => (
