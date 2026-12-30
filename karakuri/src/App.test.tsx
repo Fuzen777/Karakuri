@@ -75,6 +75,17 @@ describe("App", () => {
     expect(screen.getByText("examplestudio/example")).toBeInTheDocument();
   });
 
+  it("adds only the chosen executable from its own folder", async () => {
+    await open("?empty");
+    fireEvent.click(await screen.findByRole("button", { name: "Find Apps in a Folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose EXE…" }));
+    expect(await screen.findByText("1 of 1 ticked", {}, { timeout: 3000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 App" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const { api } = await import("./api");
+    expect((await api.snapshot()).apps).toMatchObject([{ folder: "D:\\Apps\\Example", program: "example.exe", installed: "v699" }]);
+  });
+
   it("finds the apps in a folder, and adds the ticked ones", async () => {
     await open("?empty");
     fireEvent.click(await screen.findByRole("button", { name: "Find Apps in a Folder…" }));

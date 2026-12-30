@@ -166,7 +166,17 @@ export const demo: Api = {
     const matching = FILES.filter((file) => file.kind && expression.test(file.name) && !avoid.some((word) => file.name.toLowerCase().includes(word.toLowerCase()))).map((file) => file.name);
     return { matching, picked: [...matching].sort((left, right) => left.length - right.length)[0] ?? null };
   },
-  inspect: async () => { await pause(300); return { programs: [{ path: "example_client.exe", version: "694a" }, { path: "example_server.exe", version: null }], folders: ["db", "lib"], worthProtecting: ["db"], writable: true }; },
+  inspect: async (_folder, _name, selectedProgram) => {
+    await pause(300);
+    const programs = [{ path: "example_client.exe", version: "694a" }, { path: "example_server.exe", version: null }];
+    if (selectedProgram) programs.unshift({ path: selectedProgram, version: "699" });
+    return { programs, folders: ["db", "lib"], worthProtecting: ["db"], writable: true };
+  },
+  chooseProgram: async () => "D:\\Apps\\Example\\example.exe",
+  findProgram: async (file) => {
+    const separator = file.lastIndexOf("\\");
+    return { folder: file.slice(0, separator), selectedProgram: file.slice(separator + 1), name: "Example", repository: "examplestudio/example", isSure: true };
+  },
   findApps: async (folder) => {
     await pause(500);
     const at = (name: string, repository: string | null, isSure: boolean) => ({ folder: `${folder}\\${name}`, name, repository, isSure });

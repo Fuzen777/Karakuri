@@ -73,10 +73,17 @@ pub fn missing_parts(folder: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(missing)
 }
 
-pub fn inspect(folder: &Path, app_name: &str) -> Result<Inspected, String> {
+pub fn inspect(folder: &Path, app_name: &str, selected_program: Option<&str>) -> Result<Inspected, String> {
     check(folder)?;
     let folders = folders_in(folder);
-    let programs = programs(folder, app_name);
+    let mut programs = programs(folder, app_name);
+    if let Some(selected) = selected_program {
+        let index = programs
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(selected))
+            .ok_or("The chosen program is no longer in this folder.")?;
+        programs[..=index].rotate_right(1);
+    }
     if programs.is_empty() {
         return Err("There is no program in this folder.".into());
     }

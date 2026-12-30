@@ -62,9 +62,9 @@ export function useForm(app: TrackedApp | null, found?: Candidate) {
     return found;
   }
 
-  async function inspect(folder: string, page = detected) {
+  async function inspect(folder: string, page = detected, selectedProgram?: string) {
     change({ folder });
-    const found = await run("inspect", "folder", () => api.inspect(folder, page?.name ?? draft.name));
+    const found = await run("inspect", "folder", () => api.inspect(folder, page?.name ?? draft.name, selectedProgram));
     setInspected(found);
     if (!found) return;
     const program = found.programs[0];

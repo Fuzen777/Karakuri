@@ -360,6 +360,9 @@ fn only_apps_nobody_looks_after_are_found() {
     let neighbor = Neighbor::Dev { list: world.temp.path().join("tracked.json") };
     let dev = open_as(neighbor, &world.temp.path().join("dev"), &world.fake, &Arc::default());
     assert_eq!(names(&dev), ["Boat", "App"]);
+    let file = mine.join("Lamp.exe");
+    assert!(world.manager.find_program(&file.to_string_lossy()).is_err());
+    assert!(dev.find_program(&file.to_string_lossy()).is_err());
     assert_eq!(dev.search("Boat").unwrap()[0].repository, "maker/Boat");
 }
 

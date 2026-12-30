@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@fuzen/ui/react";
-import { ChevronDown, FolderSearch, Search } from "lucide-react";
+import { ChevronDown, FileSearch, FolderSearch, Search } from "lucide-react";
 import { api } from "../api";
 import { count, version } from "../format";
 import type { Candidate, Draft, SearchResult } from "../types";
@@ -66,7 +66,7 @@ function Row({ found, line, chosen, setChosen, problem, disabled, onState }: Row
 
   const lookUp = async (page?: string) => {
     const answer = await form.detect(page, (work) => line.add(work));
-    if (answer) await form.inspect(found.folder, answer);
+    if (answer) await form.inspect(found.folder, answer, found.selectedProgram);
     return answer !== null;
   };
   const start = useRef(lookUp);
@@ -145,6 +145,7 @@ function Row({ found, line, chosen, setChosen, problem, disabled, onState }: Row
 /** Lists the apps in a folder with what was found about each, for the user to tick. */
 export function FindDialog({ start, onAdded, onClose }: { start: string | null; onAdded: (names: string[]) => void; onClose: () => void }) {
   const [folder, setFolder] = useState(start);
+  const [program, setProgram] = useState<string | null>(null);
   const [found, setFound] = useState<Candidate[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
@@ -159,12 +160,15 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
     line.close();
     onClose();
   };
-  const browse = async () => {
-    const chosen = await api.chooseFolder("Choose the Folder with Your Apps", folder ?? undefined);
+  const browse = async (single: boolean) => {
+    const chosen = single
+      ? await api.chooseProgram(folder ?? undefined)
+      : await api.chooseFolder("Choose the Folder with Your Apps", folder ?? undefined);
     if (!chosen) return;
     line.close();
     setLine(new Line());
-    setFolder(chosen);
+    setProgram(single ? chosen : null);
+    if (!single) setFolder(chosen);
     setFound(null);
     setChoices({});
     setStates({});
@@ -172,7 +176,13 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
     setProblem(null);
     setLooking(true);
     try {
-      setFound(await api.findApps(chosen));
+      if (single) {
+        const app = await api.findProgram(chosen);
+        setFolder(app.folder);
+        setFound([app]);
+      } else {
+        setFound(await api.findApps(chosen));
+      }
     } catch (error) {
       setProblem(String(error));
     } finally {
@@ -230,12 +240,13 @@ export function FindDialog({ start, onAdded, onClose }: { start: string | null; 
       }
     >
       <div className="inline">
-        <Input aria-label="Folder" readOnly value={folder ?? ""} placeholder="No folder chosen" tooltip={folder || undefined} />
-        <Button size="md" autoFocus variant={found || looking ? "secondary" : "primary"} icon={<FolderSearch size={15} />} disabled={looking || adding} onClick={() => void browse()}>{found ? "Choose Another…" : "Choose Folder…"}</Button>
+        <Input aria-label={program ? "Program" : "Folder"} readOnly value={program ?? folder ?? ""} placeholder="No folder chosen" tooltip={program || folder || undefined} />
+        <Button size="md" autoFocus variant={found || looking ? "secondary" : "primary"} icon={<FolderSearch size={15} />} disabled={looking || adding} onClick={() => void browse(false)}>Choose Folder…</Button>
+        <Button size="md" variant="secondary" icon={<FileSearch size={15} />} disabled={looking || adding} onClick={() => void browse(true)}>Choose EXE…</Button>
       </div>
-      {!found && !looking && !problem ? <p className="found-hint">Choose the folder that holds your apps, each in a folder of its own. Nothing is added until you say so.</p> : null}
-      {looking ? <div className="working"><ProgressBar value={null} label="Looking Through the Folder" /><small>Looking through the folder</small></div> : null}
-      {problem ? <Notice tone="error" title="Couldn't Look in This Folder">{problem}</Notice> : null}
+      {!found && !looking && !problem ? <p className="found-hint">Choose the folder that holds your apps, each in a folder of its own, or choose one app’s .exe file. Nothing is added until you say so.</p> : null}
+      {looking ? <div className="working"><ProgressBar value={null} label="Looking Through the Folder" /><small>{program ? "Looking at the program" : "Looking through the folder"}</small></div> : null}
+      {problem ? <Notice tone="error" title={program ? "Couldn't Read This Program" : "Couldn't Look in This Folder"}>{problem}</Notice> : null}
       {found?.length === 0 ? <Notice tone="neutral" title="No New Apps Here">Choose the folder above your apps' own folders. Apps already in a library aren't listed.</Notice> : null}
       {found && found.length > 0 ? <div className="rows found-list">{found.map((app) => <Row key={app.folder} found={app} line={line} chosen={chosen(app)} setChosen={(value) => setChoices((before) => ({ ...before, [app.folder]: value }))} problem={problems[app.folder]} disabled={adding} onState={onState} />)}</div> : null}
     </Dialog>

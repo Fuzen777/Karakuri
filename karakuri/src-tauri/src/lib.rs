@@ -147,9 +147,20 @@ async fn try_pattern(
 }
 
 #[tauri::command]
-async fn inspect(shared: State<'_, Shared>, folder: String, name: String) -> Answer<Inspected> {
+async fn inspect(
+    shared: State<'_, Shared>,
+    folder: String,
+    name: String,
+    selected_program: Option<String>,
+) -> Answer<Inspected> {
     let manager = Arc::clone(&shared.manager);
-    apart(move || manager.inspect(&folder, &name)).await
+    apart(move || manager.inspect_program(&folder, &name, selected_program.as_deref())).await
+}
+
+#[tauri::command]
+async fn find_program(shared: State<'_, Shared>, file: String) -> Answer<Candidate> {
+    let manager = Arc::clone(&shared.manager);
+    apart(move || manager.find_program(&file)).await
 }
 
 #[tauri::command]
@@ -616,6 +627,7 @@ pub fn run() {
             try_pattern,
             inspect,
             find_apps,
+            find_program,
             search,
             add_app,
             install_app,

@@ -33,6 +33,8 @@ const PLAIN_NAMES: [&str; 5] = ["desktop", "app", "client", "releases", "windows
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_program: Option<String>,
     pub name: String,
     pub repository: Option<String>,
     /// Whether the page is the app's own, as far as can be told. Links may also lead to a library the app uses.
@@ -53,7 +55,9 @@ pub fn find(root: &Path, is_taken: &(dyn Fn(&Path) -> bool + Sync)) -> Result<Ve
     let work = || {
         let mut found = Vec::new();
         while let Some((path, name)) = folders.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-            found.extend(look(path, name));
+            if let Some(program) = folder::programs(path, &plain_name(name)).first() {
+                found.push(look(path, name, program, false));
+            }
         }
         found
     };
@@ -65,11 +69,28 @@ pub fn find(root: &Path, is_taken: &(dyn Fn(&Path) -> bool + Sync)) -> Result<Ve
     Ok(found)
 }
 
-fn look(path: &Path, folder_name: &str) -> Option<Candidate> {
+/// Use only the chosen executable, even if another program ranks higher in this folder.
+pub fn find_program(file: &Path, is_taken: &dyn Fn(&Path) -> bool) -> Result<Candidate, String> {
+    let invalid = "Choose an existing .exe file in the app's own folder.";
+    let path = file.parent().ok_or(invalid)?;
+    folder::check(path)?;
+    if is_taken(path) {
+        return Err("This folder is already in a library.".into());
+    }
+    let program = file.file_name().and_then(|name| name.to_str()).ok_or(invalid)?;
+    if !file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        || !fs::symlink_metadata(file).is_ok_and(|entry| entry.is_file())
+    {
+        return Err(invalid.into());
+    }
+    let name = path.file_name().and_then(|name| name.to_str()).ok_or(invalid)?;
+    Ok(look(path, name, program, true))
+}
+
+fn look(path: &Path, folder_name: &str, program: &str, selected: bool) -> Candidate {
     let name = plain_name(folder_name);
-    let program = folder::programs(path, &name).into_iter().next()?;
     // Of a program further inside, the folder may hold several.
-    let stem = if program.contains('/') { "" } else { program.trim_end_matches(".exe") };
+    let stem = if program.contains('/') { "" } else { program.rsplit_once('.').map_or(program, |(stem, _)| stem) };
     let names = [folder_name, &name, stem];
     let (repository, is_sure) = match updater_page(path) {
         Some(page) => (Some(page), true),
@@ -77,14 +98,20 @@ fn look(path: &Path, folder_name: &str) -> Option<Candidate> {
             let from_texts = judge(&links_in_texts(path), &names);
             match from_texts {
                 Some((page, true)) => (Some(page), true),
-                _ => match judge(&links_in_program(&join(path, &program)), &names).or(from_texts) {
+                _ => match judge(&links_in_program(&join(path, program)), &names).or(from_texts) {
                     Some((page, is_sure)) => (Some(page), is_sure),
                     None => (None, false),
                 },
             }
         }
     };
-    Some(Candidate { folder: path.to_string_lossy().into_owned(), name, repository, is_sure })
+    Candidate {
+        folder: path.to_string_lossy().into_owned(),
+        name,
+        repository,
+        is_sure,
+        selected_program: selected.then(|| program.to_owned()),
+    }
 }
 
 /// `Publisher.App`, as WinGet names folders, without its publisher.
@@ -218,6 +245,27 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, bytes).unwrap();
         }
+    }
+
+    #[test]
+    fn chosen_program_survives_ranking_and_the_inspection_limit() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("Tools");
+        for index in 0..31 {
+            app(temp.path(), "Tools", &[(&format!("Tools{index}.exe"), b"https://github.com/me/tools")]);
+        }
+        let program = "Zebra.EXE";
+        let file = folder.join(program);
+        app(temp.path(), "Tools", &[(program, b"https://github.com/me/zebra/releases"), ("other.txt", b"")]);
+        let found = find_program(&file, &|_| false).unwrap();
+        assert_eq!(found.folder, folder.to_string_lossy());
+        assert_eq!(found.repository.as_deref(), Some("me/zebra"));
+        let inspected = folder::inspect(&folder, "Tools", found.selected_program.as_deref()).unwrap();
+        assert_eq!(inspected.programs[0].path, program);
+        assert!(find_program(&file, &|_| true).is_err());
+        assert!(find_program(&folder.join("other.txt"), &|_| false).is_err());
+        fs::remove_file(&file).unwrap();
+        assert!(folder::inspect(&folder, "Tools", Some(program)).is_err());
     }
 
     #[test]

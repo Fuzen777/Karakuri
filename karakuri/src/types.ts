@@ -8,6 +8,7 @@ export type Sort = "name" | "lastUpdated" | "latestRelease" | "author";
 export type Group = "needsYou" | "updates" | "current";
 /** An app's folder, and the page it seems to come from. */
 export interface Candidate {
+  selectedProgram?: string;
   folder: string;
   name: string;
   repository: string | null;

@@ -738,16 +738,31 @@ impl Manager {
     }
 
     pub fn inspect(&self, path: &str, app_name: &str) -> Result<Inspected, String> {
-        folder::inspect(Path::new(path.trim()), app_name)
+        self.inspect_program(path, app_name, None)
+    }
+
+    pub fn inspect_program(
+        &self,
+        path: &str,
+        app_name: &str,
+        selected_program: Option<&str>,
+    ) -> Result<Inspected, String> {
+        folder::inspect(Path::new(path.trim()), app_name, selected_program)
     }
 
     /// The apps in the folders right inside `root` that neither this copy of Karakuri nor another one looks after.
     pub fn find_apps(&self, root: &str) -> Result<Vec<Candidate>, String> {
+        finder::find(Path::new(root.trim()), &self.taken_folders())
+    }
+
+    pub fn find_program(&self, file: &str) -> Result<Candidate, String> {
+        finder::find_program(Path::new(file), &self.taken_folders())
+    }
+
+    fn taken_folders(&self) -> impl Fn(&Path) -> bool + Sync + '_ {
         let own: Vec<PathBuf> =
             lock(&self.library).apps.iter().map(|profile| PathBuf::from(&profile.draft.folder)).collect();
-        let is_taken =
-            |folder: &Path| own.iter().any(|other| folder::overlap(folder, other)) || self.neighbor.has(folder);
-        finder::find(Path::new(root.trim()), &is_taken)
+        move |folder: &Path| own.iter().any(|other| folder::overlap(folder, other)) || self.neighbor.has(folder)
     }
 
     /// Pages on GitHub with a similar name.

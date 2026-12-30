@@ -13,8 +13,10 @@ export interface Api {
   check(): Promise<void>;
   detect(page: string): Promise<Detected>;
   tryPattern(repository: string, tag: string, pattern: string, avoid: string[]): Promise<PatternMatch>;
-  inspect(folder: string, name: string): Promise<Inspected>;
+  inspect(folder: string, name: string, selectedProgram?: string): Promise<Inspected>;
   /** Stays offline. */
+  chooseProgram(start?: string): Promise<string | null>;
+  findProgram(file: string): Promise<Candidate>;
   findApps(folder: string): Promise<Candidate[]>;
   /** Looks for a name on GitHub. */
   search(name: string): Promise<SearchResult[]>;
@@ -67,7 +69,9 @@ const desktop: Api = {
   check: () => invoke("check"),
   detect: (page) => invoke("detect", { page }),
   tryPattern: (repository, tag, pattern, avoid) => invoke("try_pattern", { repository, tag, pattern, avoid }),
-  inspect: (folder, name) => invoke("inspect", { folder, name }),
+  inspect: (folder, name, selectedProgram) => invoke("inspect", { folder, name, selectedProgram }),
+  chooseProgram: (start) => open({ title: "Choose the App’s Program", defaultPath: start, filters: [{ name: "Programs", extensions: ["exe"] }] }),
+  findProgram: (file) => invoke("find_program", { file }),
   findApps: (folder) => invoke("find_apps", { folder }),
   search: (name) => invoke("search", { name }),
   addApp: (draft) => invoke("add_app", { draft }),
