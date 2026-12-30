@@ -32,6 +32,7 @@ use updater_core::model::{
     Detected, Draft, IconChoice, Icons, Inspected, Installed, Notes, PatternMatch, Settings, Shortcuts, Snapshot,
     Status, Theme,
 };
+use updater_core::post_update::CommandSettings;
 use updater_core::source::GitHub;
 use updater_core::store::Store;
 
@@ -217,9 +218,25 @@ async fn cancel_install(shared: State<'_, Shared>) -> Answer<()> {
 }
 
 #[tauri::command]
-async fn edit_app(shared: State<'_, Shared>, id: String, draft: Draft) -> Answer<()> {
+async fn edit_app(
+    app: AppHandle,
+    shared: State<'_, Shared>,
+    id: String,
+    draft: Draft,
+    post_update: Option<CommandSettings>,
+) -> Answer<()> {
     let manager = Arc::clone(&shared.manager);
-    apart(move || manager.update_draft(&id, draft)).await
+    apart(move || {
+        manager.edit_app(&id, draft, post_update, |prompt| {
+            app.dialog()
+                .message(prompt)
+                .title("Approve Post-Update Command?")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom("Approve Command".into(), "Cancel".into()))
+                .blocking_show()
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -412,6 +429,7 @@ fn on_event(app: &AppHandle, event: Event) {
     use NotificationTone::{Error, Info, Success, Warning};
     // The window already says so.
     let said_in_window = matches!(event, Event::Installed { .. });
+    let command_warning = matches!(event, Event::CommandWarning { .. });
     let (tone, title, message, id) = match event {
         Event::Changed => {
             let _ = app.emit("changed", ());
@@ -434,6 +452,12 @@ fn on_event(app: &AppHandle, event: Event) {
         Event::Blocked { id, name } => {
             (Warning, format!("{name} Is Still Open"), "Its update goes on once it's closed.".into(), Some(id))
         }
+        Event::CommandWarning { id, name, message } => (
+            Warning,
+            format!("{name} Updated With a Warning"),
+            format!("Post-update command: {message} The update was kept."),
+            Some(format!("open:{id}")),
+        ),
         Event::Finished { id, name, to, restored } => {
             let title = if restored { "Previous Version Restored" } else { "App Updated" };
             (Success, title.into(), format!("{name} is now {to}."), Some(id))
@@ -451,7 +475,7 @@ fn on_event(app: &AppHandle, event: Event) {
     if on_desktop {
         let input = NotificationInput::info(title.clone(), message.clone())
             .with_tone(tone)
-            .with_target(id.clone().unwrap_or_default(), "Library");
+            .with_target(id.clone().unwrap_or_default(), if command_warning { "Open App" } else { "Library" });
         app.fuzen_notify(input);
     } else if said_in_window {
         return;

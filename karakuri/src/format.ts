@@ -48,6 +48,8 @@ export function stepText(name: string, status: WorkingOn, installing = false): s
     case "replacing":
       if (installing) return "Putting it in its folder";
       return status.restoring ? "Putting the previous version back" : "Replacing files";
+    case "postUpdate":
+      return "Running the post-update command";
     case "installing":
       return "Its installer is running. If a window opens, follow it.";
   }
@@ -105,4 +107,4 @@ export function byAuthor(apps: readonly TrackedApp[]): { author: string; apps: T
 export const isBusy = (status: Status) => status.kind === "working" || status.kind === "review" || status.kind === "blocked";
 
 /** Until files start moving or its installer runs, an update can still be cancelled. */
-export const canCancel = (status: Status) => status.kind === "working" && status.step !== "replacing" && status.step !== "installing";
+export const canCancel = (status: Status) => status.kind === "working" && status.step !== "replacing" && status.step !== "postUpdate" && status.step !== "installing";

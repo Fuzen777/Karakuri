@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::post_update::{CommandSettings, SavedCommand, Started};
 use serde::{Deserialize, Serialize};
 use update_engine::plan::UpdateType;
 use update_engine::release::{Asset, Kind, Wanted};
@@ -198,6 +199,10 @@ pub struct Icons {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_update: Option<SavedCommand>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_started: Option<Started>,
     pub id: String,
     #[serde(flatten)]
     pub draft: Draft,
@@ -299,6 +304,7 @@ pub enum Step {
     Unpacking,
     Closing,
     Replacing,
+    PostUpdate,
     /// The app's own installer is running.
     Installing,
 }
@@ -338,6 +344,8 @@ pub enum Status {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppView {
+    pub post_update: Option<CommandSettings>,
+    pub command_approved: bool,
     pub id: String,
     #[serde(flatten)]
     pub draft: Draft,

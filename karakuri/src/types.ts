@@ -113,7 +113,7 @@ export interface Review {
   installer: { silent: boolean } | null;
 }
 
-export type Step = "waiting" | "downloading" | "resuming" | "unpacking" | "closing" | "replacing" | "installing";
+export type Step = "waiting" | "downloading" | "resuming" | "unpacking" | "closing" | "replacing" | "postUpdate" | "installing";
 
 export type Status =
   | { kind: "current" }
@@ -130,7 +130,16 @@ export type IconChoice = { kind: "automatic" } | { kind: "folder" } | { kind: "p
 /** What there is to choose from, as addresses of pictures. */
 export type Icons = Record<IconChoice["kind"], string | null>;
 
+export interface CommandSettings {
+  executable: string;
+  arguments: string[];
+  directory: string | null;
+  timeoutSeconds: number;
+}
+
 export interface TrackedApp extends Draft {
+  postUpdate?: CommandSettings | null;
+  commandApproved?: boolean;
   id: string;
   icon: IconChoice;
   latest: string | null;
@@ -197,6 +206,14 @@ export interface Inspected {
 
 /** An update that ended. */
 export interface HistoryEntry {
+  command?: {
+    problem: string | null;
+    exitCode: number | null;
+    stdout: string;
+    stderr: string;
+    stdoutTruncated: boolean;
+    stderrTruncated: boolean;
+  };
   /** Seconds since 1970. */
   at: number;
   /** `null` when the app isn't in the library anymore. */

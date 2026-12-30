@@ -80,6 +80,11 @@ pre { margin: 6px 0 0; max-height: 150px; overflow: auto; font: 12px/1.5 var(--f
 .history-end { display: flex; flex-direction: column; align-items: flex-end; }
 .history-end [data-tone="failed"] { color: var(--fui-error); }
 .history-end [data-tone="updated"] { color: var(--fui-success); }
+.command-result { grid-column: 2 / -1; padding-top: 6px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.command-result summary { cursor: pointer; color: var(--fui-fg-secondary); }
+.command-result p { color: var(--fui-warning); }
+.command-result pre { white-space: pre-wrap; user-select: text; font-family: var(--fui-font-mono); }
+.command-result b { display: block; margin-top: 8px; }
 .history-reason { grid-column: 2 / -1; padding-top: 6px; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }

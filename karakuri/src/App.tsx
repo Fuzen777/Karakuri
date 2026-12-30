@@ -125,7 +125,12 @@ export function App() {
   useEffect(
     () =>
       api.onNotice((notice) => {
-        const input = { tone: notice.tone, title: notice.title, message: notice.message, target: notice.app ? { id: notice.app, label: notice.app === SELF ? "Settings" : "Library" } : undefined };
+        const openId = notice.app?.startsWith("open:") ? notice.app.slice(5) : null;
+        const input = {
+          tone: notice.tone, title: notice.title, message: notice.message,
+          target: notice.app ? { id: notice.app, label: openId ? "Open App" : notice.app === SELF ? "Settings" : "Library" } : undefined,
+          action: openId ? { label: "Open App", onClick: () => api.openApp(openId) } : undefined,
+        };
         // Already shown on the desktop: only kept in the history.
         show(notice.onDesktop ? { ...input, ttlMs: 1 } : input, notice.onDesktop ? "desktop" : "in-app");
       }),
@@ -164,6 +169,11 @@ export function App() {
   };
 
   const goTo = useCallback((id: string | undefined) => {
+    if (id?.startsWith("open:")) {
+      setHistoryOpen(false);
+      void attempt("Couldn't Open the App", api.openApp(id.slice(5)));
+      return;
+    }
     if (id === SELF) {
       setPlace({ kind: "settings" });
       setHistoryOpen(false);
@@ -172,7 +182,7 @@ export function App() {
     setPlace(LIBRARY);
     setHistoryOpen(false);
     if (id) setOpen({ kind: "review", id });
-  }, []);
+  }, [attempt]);
   useEffect(() => (inDesktopApp ? watchOpenedNotifications((target) => goTo(target?.id)) : undefined), [goTo]);
 
   if (!snapshot || !settings) {

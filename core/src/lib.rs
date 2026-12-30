@@ -8,6 +8,7 @@ pub mod install;
 pub mod manager;
 pub mod model;
 pub mod neighbor;
+pub mod post_update;
 pub mod program;
 pub mod shortcut;
 pub mod source;

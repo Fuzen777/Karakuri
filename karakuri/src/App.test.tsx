@@ -318,6 +318,34 @@ describe("App", () => {
     expect(await screen.findByText("1 entry")).toBeInTheDocument();
   });
 
+  it("keeps a post-update command off until configured and sends each argument separately", async () => {
+    await open();
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    fireEvent.contextMenu((await screen.findByText("ImageGlass")).closest(".card")!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit…" }));
+    expect(screen.queryByLabelText("Post-Update Program")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Run a Post-Update Command"));
+    const save = screen.getByRole("button", { name: "Save Changes" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Choose EXE…" }));
+    await waitFor(() => expect(save).toBeEnabled());
+    const timeout = screen.getByLabelText("Timeout in Seconds");
+    expect(timeout).toHaveValue(60);
+    fireEvent.change(timeout, { target: { value: "301" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(timeout, { target: { value: "300" } });
+    const args = ["a path with spaces", "apply-hook"];
+    args.forEach((value, index) => {
+      fireEvent.click(screen.getByRole("button", { name: "Add Argument" }));
+      fireEvent.change(screen.getByLabelText(`Argument ${index + 1}`), { target: { value } });
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const { api } = await import("./api");
+    const app = (await api.snapshot()).apps.find((app) => app.name === "ImageGlass");
+    expect(app?.postUpdate).toMatchObject({ arguments: args, timeoutSeconds: 300, directory: null });
+  });
+
   it("opens the review by itself, and only once", async () => {
     await open();
     const dialog = await screen.findByRole("dialog", { name: "Review First Update" });

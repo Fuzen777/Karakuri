@@ -14,7 +14,7 @@ const OUTCOMES: Record<HistoryEntry["outcome"]["kind"], string> = { updated: "Up
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 function Line({ entry, app }: { entry: HistoryEntry; app: TrackedApp | undefined }) {
-  const { outcome } = entry;
+  const { outcome, command } = entry;
   return (
     <div className="row">
       <div className="history-line">
@@ -27,6 +27,14 @@ function Line({ entry, app }: { entry: HistoryEntry; app: TrackedApp | undefined
           <small data-tone={outcome.kind}>{outcome.kind === "failed" && outcome.restoring ? "Restore Failed" : OUTCOMES[outcome.kind]}</small>
           <small>{time(entry.at)}</small>
         </span>
+        {command ? (
+          <details className="command-result">
+            <summary>{command.problem ? "Post-Update Command Warning" : "Post-Update Command Succeeded"}{command.exitCode !== null ? ` · Exit code ${command.exitCode}` : ""}</summary>
+            {command.problem ? <p>{command.problem}</p> : null}
+            {command.stdout ? <><b>Standard Output{command.stdoutTruncated ? " (last 4 KiB)" : ""}</b><pre>{command.stdout}</pre></> : null}
+            {command.stderr ? <><b>Standard Error{command.stderrTruncated ? " (last 4 KiB)" : ""}</b><pre>{command.stderr}</pre></> : null}
+          </details>
+        ) : null}
         {outcome.kind === "failed" ? <small className="history-reason">{outcome.message}</small> : null}
       </div>
     </div>

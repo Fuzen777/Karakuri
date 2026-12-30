@@ -19,6 +19,7 @@ use updater_core::history::Outcome;
 use updater_core::manager::{Event, Manager};
 use updater_core::model::{Draft, IconChoice, Review, Shortcuts, Status, Step};
 use updater_core::neighbor::Neighbor;
+use updater_core::post_update::CommandSettings;
 use updater_core::source::Source;
 use updater_core::store::Store;
 use zip::write::SimpleFileOptions;
@@ -221,6 +222,111 @@ fn is_done(status: &Status) -> bool {
     matches!(status, Status::Done { .. })
 }
 
+fn test_command() -> CommandSettings {
+    CommandSettings {
+        executable: std::env::current_exe().unwrap().display().to_string(),
+        arguments: vec!["--exact".into(), "command_fixture".into(), "--nocapture".into()],
+        directory: None,
+        timeout_seconds: 60,
+    }
+}
+
+// Invoked as a child of the tests below, in a disposable working directory.
+#[test]
+fn command_fixture() {
+    let Ok(mode) = fs::read_to_string("command-fixture.txt") else { return };
+    match mode.as_str() {
+        "wait" => sleep(Duration::from_secs(30)),
+        "fail" => {
+            print!("{}stdout end", "a".repeat(9000));
+            eprint!("{}stderr end", "b".repeat(9000));
+            std::process::exit(7);
+        }
+        _ => panic!("unexpected fixture"),
+    }
+}
+
+#[test]
+fn command_approval_is_specific_and_updates_keep_the_result_even_on_failure() {
+    let world = World::new();
+    let id = world.tracked();
+    let manager = &world.manager;
+    let edit = |command, approve| {
+        manager.edit_app(&id, world.draft(), Some(command), |prompt| {
+            assert!(prompt.contains("Windows permissions"));
+            approve
+        })
+    };
+    let mut command = test_command();
+    assert!(edit(command.clone(), false).is_err());
+    assert!(manager.snapshot().apps[0].post_update.is_none());
+    command.directory = Some(world.temp.path().display().to_string());
+    fs::write(world.temp.path().join("command-fixture.txt"), "fail").unwrap();
+    edit(command.clone(), true).unwrap();
+    assert!(open(&world.temp, &world.fake, &world.events).snapshot().apps[0].command_approved);
+    edit(command.clone(), false).unwrap();
+    command.arguments.push("changed".into());
+    assert!(edit(command.clone(), false).is_err());
+    command.timeout_seconds = 301;
+    assert!(edit(command, true).is_err());
+    manager.update(&id, None).unwrap();
+    world.review();
+    manager.confirm(&id);
+    world.wait_for("updated", is_done);
+    assert_eq!(manager.snapshot().apps[0].draft.installed, "v2");
+    let history = manager.history();
+    assert_eq!(history.len(), 1);
+    let result = history[0].command.as_ref().unwrap();
+    assert_eq!(result.exit_code, Some(7), "{result:?}");
+    assert!(result.stdout_truncated && result.stderr_truncated);
+    assert_eq!((result.stdout.len(), result.stderr.len()), (4096, 4096));
+    assert!(result.stdout.ends_with("stdout end") && result.stderr.ends_with("stderr end"));
+    assert!(world.events.lock().unwrap().iter().any(|event| matches!(event, Event::CommandWarning { .. })));
+    manager.restore(&id).unwrap();
+    world.wait_for("restored", |status| matches!(status, Status::Done { restored: true, .. }));
+    assert!(manager.history()[0].command.is_none());
+}
+
+#[test]
+fn command_timeout_ends_only_the_test_command_and_releases_the_change_guard() {
+    let world = World::new();
+    let id = world.tracked();
+    let command = CommandSettings { timeout_seconds: 1, ..test_command() };
+    world.manager.edit_app(&id, world.draft(), Some(command), |_| true).unwrap();
+    world.fake.publish("v3", &[("app.exe", "app 3"), ("command-fixture.txt", "wait")]);
+    world.manager.check();
+    world.manager.update(&id, None).unwrap();
+    world.review();
+    world.manager.confirm(&id);
+    world.wait_for("command", |status| matches!(status, Status::Working { step: Step::PostUpdate, .. }));
+    assert!(world.manager.is_replacing());
+    world.wait_for("timeout", is_done);
+    assert!(!world.manager.is_replacing());
+    let history = world.manager.history();
+    assert!(history[0].command.as_ref().unwrap().problem.as_ref().unwrap().contains("timed out"));
+}
+
+#[test]
+fn interrupted_command_is_recorded_once_and_changed_settings_lose_approval() {
+    let world = World::new();
+    let id = world.tracked();
+    world.manager.edit_app(&id, world.draft(), Some(test_command()), |_| true).unwrap();
+    let store = Store::new(world.temp.path().join("data")).unwrap();
+    let mut library = store.library().unwrap();
+    let profile = &mut library.apps[0];
+    profile.command_started = Some(updater_core::post_update::Started { from: "v0".into(), history_length: 0 });
+    profile.post_update.as_mut().unwrap().settings.arguments.push("unapproved".into());
+    store.save_library(&library).unwrap();
+    let manager = open(&world.temp, &world.fake, &world.events);
+    assert!(!manager.snapshot().apps[0].command_approved);
+    manager.recover_all();
+    manager.resume_all();
+    manager.recover_all();
+    assert_eq!(manager.history().len(), 1);
+    assert!(manager.history()[0].command.as_ref().unwrap().problem.as_ref().unwrap().contains("won't run again"));
+    assert!(!manager.is_working());
+}
+
 #[test]
 fn the_first_update_is_reviewed_and_the_next_takes_one_click() {
     let world = World::new();
@@ -412,7 +518,8 @@ fn a_single_program_leaves_its_folder_alone_and_lets_its_neighbors_run() {
     fs::copy(r"C:\Windows\System32\ping.exe", &neighbor).unwrap();
     world.fake.publish_file("v3", "exe", b"MZ app 3".to_vec());
     let draft = Draft { pattern: "App-*-win.exe".into(), update_type: Some(UpdateType::Clean), ..world.draft() };
-    let id = world.manager.add(draft).unwrap();
+    let id = world.manager.add(draft.clone()).unwrap();
+    world.manager.edit_app(&id, draft, Some(test_command()), |_| true).unwrap();
     world.manager.check();
     let mut child = std::process::Command::new(&neighbor)
         .args(["-n", "60", "127.0.0.1"])
@@ -425,6 +532,7 @@ fn a_single_program_leaves_its_folder_alone_and_lets_its_neighbors_run() {
     world.manager.confirm(&id);
     world.wait_for("updated", is_done);
     assert_eq!((world.read("app.exe").as_str(), world.read("lib/old.dll").as_str()), ("MZ app 3", "old"));
+    assert_eq!(world.manager.history()[0].command.as_ref().unwrap().exit_code, Some(0));
     world.manager.restore(&id).unwrap();
     world.wait_for("restored", |status| matches!(status, Status::Done { restored: true, .. }));
     assert_eq!(world.read("app.exe"), "app 1");
@@ -437,7 +545,9 @@ fn a_single_program_leaves_its_folder_alone_and_lets_its_neighbors_run() {
 fn an_installer_is_reviewed_run_and_checked() {
     let world = World::new();
     world.fake.publish_file("v3", "msi", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1 v3".to_vec());
-    let id = world.manager.add(Draft { pattern: "App-*-win.msi".into(), ..world.draft() }).unwrap();
+    let draft = Draft { pattern: "App-*-win.msi".into(), ..world.draft() };
+    let id = world.manager.add(draft.clone()).unwrap();
+    world.manager.edit_app(&id, draft, Some(test_command()), |_| true).unwrap();
     world.manager.check();
     // One that ends well without doing anything, then one that's stopped, then one that works.
     *world.fake.installs.lock().unwrap() = Some(Box::new(|_, _| Err(EngineError::InstallerFailed(5))));
@@ -466,6 +576,7 @@ fn an_installer_is_reviewed_run_and_checked() {
     world.manager.confirm(&id);
     world.wait_for("installed", is_done);
     let app = world.manager.snapshot().apps[0].clone();
+    assert!(world.manager.history()[0].command.is_none());
     assert_eq!((app.draft.installed.as_str(), app.restorable), ("v3", None));
     assert_eq!(*world.fake.downloads.lock().unwrap(), 1, "the download is kept between tries");
     assert!(!world.folder().join(".karakuri").exists() && !world.temp.path().join("data/installers/1").exists());

@@ -3,7 +3,7 @@ import { Button, Input, RadioCardGroup, SegmentedControl, Select, ToggleSwitch, 
 import { Plus, X } from "lucide-react";
 import { api } from "../api";
 import { megabytes, progress, stepText, version } from "../format";
-import type { Installed, Installing, Settings, Shortcuts, TrackedApp, UpdateType } from "../types";
+import type { CommandSettings, Installed, Installing, Settings, Shortcuts, TrackedApp, UpdateType } from "../types";
 import { Notice, ProgressBar } from "./AppParts";
 import { Dialog } from "./Dialog";
 import { PatternEditor } from "./PatternEditor";
@@ -356,14 +356,67 @@ export function AddDialog({ repository, onAdded, settings, installing, onSetting
   );
 }
 
+const DEFAULT_COMMAND: CommandSettings = { executable: "", arguments: [], directory: null, timeoutSeconds: 60 };
+
+function CommandFields({ command, folder, needsApproval, onChange }: {
+  command: CommandSettings;
+  folder: string;
+  needsApproval: boolean;
+  onChange: (command: CommandSettings) => void;
+}) {
+  const change = (part: Partial<CommandSettings>) => onChange({ ...command, ...part });
+  const choose = async () => {
+    const executable = await api.chooseProgram(command.executable || undefined, "Choose the Post-Update Program");
+    if (executable) change({ executable });
+  };
+  const workingFolder = async () => {
+    const directory = await api.chooseFolder("Choose the Working Folder", command.directory ?? folder);
+    if (directory) change({ directory });
+  };
+  return (
+    <>
+      {needsApproval ? <Notice tone="warning" title="Approval Needed on This PC">Save Changes to review the command. It cannot run here until you approve it.</Notice> : null}
+      <Field label="Post-Update Program" hint="Runs after archive and single program updates, before reopening. A failed command leaves the updated app closed.">
+        <div className="inline">
+          <Input aria-label="Post-Update Program" readOnly value={command.executable} tooltip={command.executable || undefined} placeholder="Choose an .exe file" />
+          <Button size="md" onClick={() => void choose()}>Choose EXE…</Button>
+        </div>
+      </Field>
+      <Field label="Arguments" hint="One argument per field. Paths with spaces need no quotes. Use full paths for scripts outside the app folder.">
+        {command.arguments.map((value, index) => (
+          <div className="inline" key={index}>
+            <Input aria-label={`Argument ${index + 1}`} value={value} onChange={(event) => change({ arguments: command.arguments.map((item, position) => position === index ? event.target.value : item) })} />
+            <Button size="sm" className="square" variant="ghost" aria-label={`Remove Argument ${index + 1}`} icon={<X size={14} />} onClick={() => change({ arguments: command.arguments.filter((_, position) => position !== index) })} />
+          </div>
+        ))}
+        <div><Button size="sm" icon={<Plus size={14} />} onClick={() => change({ arguments: [...command.arguments, ""] })}>Add Argument</Button></div>
+      </Field>
+      <Field label="Working Folder">
+        <div className="inline">
+          <Input aria-label="Working Folder" readOnly value={command.directory ?? ""} placeholder="App folder" tooltip={command.directory ?? folder} />
+          {command.directory ? <Button size="sm" variant="ghost" onClick={() => change({ directory: null })}>Use App Folder</Button> : null}
+          <Button size="md" onClick={() => void workingFolder()}>Choose…</Button>
+        </div>
+      </Field>
+      <Field label="Timeout in Seconds" hint="1 to 300 seconds. Only the command and its child processes are stopped on timeout.">
+        <Input aria-label="Timeout in Seconds" type="number" min={1} max={300} value={command.timeoutSeconds || ""} onChange={(event) => change({ timeoutSeconds: Number(event.target.value) })} />
+      </Field>
+      <Notice tone="warning" title="Only Run Commands You Trust">Commands run with your Windows permissions and can change protected files and other apps. Arguments are saved in the library. Command output stays in update history.</Notice>
+    </>
+  );
+}
+
 export function EditDialog({ app, standard, onClose }: { app: TrackedApp; standard: UpdateType; onClose: () => void }) {
   const form = useForm(app);
+  const [enabled, setEnabled] = useState(Boolean(app.postUpdate));
+  const [command, setCommand] = useState(app.postUpdate ?? DEFAULT_COMMAND);
+  const invalidCommand = enabled && (!command.executable || !Number.isInteger(command.timeoutSeconds) || command.timeoutSeconds < 1 || command.timeoutSeconds > 300);
   const { draft } = form;
   const pageChanged = form.page !== `https://github.com/${draft.repository}` && !form.detected;
   const patternChanged = draft.pattern !== app.pattern || draft.avoid.join() !== app.avoid.join();
   const save = async () => {
     const saved = await form.run("save", "save", async () => {
-      await api.editApp(app.id, draft);
+      await api.editApp(app.id, draft, enabled ? command : null);
       return true;
     });
     if (saved) onClose();
@@ -375,7 +428,7 @@ export function EditDialog({ app, standard, onClose }: { app: TrackedApp; standa
       footer={
         <>
           <Button size="md" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button size="md" variant="primary" loading={form.busy === "save"} disabled={form.busy !== null || pageChanged || !draft.name.trim() || !draft.pattern || (patternChanged && !form.match?.picked) || !draft.installed || Boolean(form.errors.folder) || blocksUpdates(form)} onClick={() => void save()}>Save Changes</Button>
+          <Button size="md" variant="primary" loading={form.busy === "save"} disabled={invalidCommand || form.busy !== null || pageChanged || !draft.name.trim() || !draft.pattern || (patternChanged && !form.match?.picked) || !draft.installed || Boolean(form.errors.folder) || blocksUpdates(form)} onClick={() => void save()}>Save Changes</Button>
         </>
       }
     >
@@ -388,6 +441,8 @@ export function EditDialog({ app, standard, onClose }: { app: TrackedApp; standa
         <UpdateTypeField form={form} standard={standard} />
         <ReopenField form={form} />
         <PreReleaseField form={form} />
+        <Toggle label="Run a Post-Update Command" checked={enabled} onChange={setEnabled} />
+        {enabled ? <CommandFields command={command} folder={draft.folder} needsApproval={Boolean(app.postUpdate && !app.commandApproved)} onChange={setCommand} /> : null}
         {form.errors.save ? <Notice tone="error" title="Couldn't Save">{form.errors.save}</Notice> : null}
       </div>
     </Dialog>

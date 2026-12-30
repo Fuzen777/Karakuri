@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { UpdaterSnapshot } from "@fuzen/ui/core";
-import type { AppInfo, Candidate, Detected, Draft, HistoryEntry, IconChoice, Icons, Inspected, Installed, Notice, PatternMatch, ReleaseNotes, SearchResult, Settings, Shortcuts, Snapshot, Theme, UpdateType } from "./types";
+import type { AppInfo, Candidate, CommandSettings, Detected, Draft, HistoryEntry, IconChoice, Icons, Inspected, Installed, Notice, PatternMatch, ReleaseNotes, SearchResult, Settings, Shortcuts, Snapshot, Theme, UpdateType } from "./types";
 
 export interface Api {
   appInfo(): Promise<AppInfo>;
@@ -16,7 +16,7 @@ export interface Api {
   tryPattern(repository: string, tag: string, pattern: string, avoid: string[]): Promise<PatternMatch>;
   inspect(folder: string, name: string, selectedProgram?: string): Promise<Inspected>;
   /** Stays offline. */
-  chooseProgram(start?: string): Promise<string | null>;
+  chooseProgram(start?: string, title?: string): Promise<string | null>;
   findProgram(file: string): Promise<Candidate>;
   findApps(folder: string): Promise<Candidate[]>;
   /** Looks for a name on GitHub. */
@@ -26,7 +26,7 @@ export interface Api {
   installApp(draft: Draft, shortcuts: Shortcuts): Promise<Installed | null>;
   pickProgram(path: string): Promise<void>;
   cancelInstall(): Promise<void>;
-  editApp(id: string, draft: Draft): Promise<void>;
+  editApp(id: string, draft: Draft, postUpdate: CommandSettings | null): Promise<void>;
   removeApp(id: string): Promise<void>;
   skipVersion(id: string, skip: boolean): Promise<void>;
   notes(id: string): Promise<ReleaseNotes[]>;
@@ -72,7 +72,7 @@ const desktop: Api = {
   detect: (page) => invoke("detect", { page }),
   tryPattern: (repository, tag, pattern, avoid) => invoke("try_pattern", { repository, tag, pattern, avoid }),
   inspect: (folder, name, selectedProgram) => invoke("inspect", { folder, name, selectedProgram }),
-  chooseProgram: (start) => open({ title: "Choose the App’s Program", defaultPath: start, filters: [{ name: "Programs", extensions: ["exe"] }] }),
+  chooseProgram: (start, title = "Choose the App’s Program") => open({ title, defaultPath: start, filters: [{ name: "Programs", extensions: ["exe"] }] }),
   findProgram: (file) => invoke("find_program", { file }),
   findApps: (folder) => invoke("find_apps", { folder }),
   search: (name) => invoke("search", { name }),
@@ -80,7 +80,7 @@ const desktop: Api = {
   installApp: (draft, shortcuts) => invoke("install_app", { draft, shortcuts }),
   pickProgram: (path) => invoke("pick_program", { path }),
   cancelInstall: () => invoke("cancel_install"),
-  editApp: (id, draft) => invoke("edit_app", { id, draft }),
+  editApp: (id, draft, postUpdate) => invoke("edit_app", { id, draft, postUpdate }),
   removeApp: (id) => invoke("remove_app", { id }),
   skipVersion: (id, skip) => invoke("skip_version", { id, skip }),
   notes: (id) => invoke("notes", { id }),

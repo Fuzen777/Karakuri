@@ -30,6 +30,7 @@ use crate::model::{
     PatternMatch, Profile, Review, Settings, Snapshot, Status, Step, Unfinished,
 };
 use crate::neighbor::Neighbor;
+use crate::post_update::{CommandResult, CommandSettings, SavedCommand, Started};
 use crate::program;
 use crate::source::Source;
 use crate::store::{Cache, Library, Store};
@@ -48,6 +49,7 @@ pub enum Event {
     NeedsReview { id: String, name: String },
     Blocked { id: String, name: String },
     Finished { id: String, name: String, to: String, restored: bool },
+    CommandWarning { id: String, name: String, message: String },
     Failed { id: String, name: String, message: String, interrupted: bool },
 }
 
@@ -61,6 +63,7 @@ pub(crate) struct Control {
     resumed: AtomicBool,
     /// Counted among the running changes.
     changing: AtomicBool,
+    command: Mutex<Option<CommandResult>>,
 }
 
 #[derive(Default)]
@@ -224,7 +227,12 @@ impl Manager {
         neighbor: Neighbor,
         tell: Box<dyn Fn(Event) + Send + Sync>,
     ) -> std::io::Result<Arc<Self>> {
-        let library = store.library()?;
+        let mut library = store.library()?;
+        for profile in &mut library.apps {
+            if let Some(command) = &mut profile.post_update {
+                command.verify(&profile.id, &profile.draft, &neighbor);
+            }
+        }
         neighbor.publish(&library);
         for profile in &library.apps {
             let folder = Path::new(&profile.draft.folder);
@@ -255,6 +263,26 @@ impl Manager {
         for profile in profiles {
             if self.neighbor.check(Path::new(&profile.draft.folder), None).is_err() {
                 continue;
+            }
+            if let Some(started) = &profile.command_started {
+                let to = &profile.draft.installed;
+                let recorded = lock(&self.history).entries().iter().skip(started.history_length).any(|entry| {
+                    entry.app.as_ref() == Some(&profile.id)
+                        && entry.from == started.from
+                        && &entry.to == to
+                        && entry.command.is_some()
+                });
+                if !recorded {
+                    let message =
+                        "Karakuri closed before the command result was saved. It won't run again.".to_string();
+                    self.record(&profile, &started.from, to, Outcome::Updated, Some(CommandResult::failed(&message)));
+                    (self.tell)(Event::CommandWarning {
+                        id: profile.id.clone(),
+                        name: profile.draft.name.clone(),
+                        message,
+                    });
+                }
+                let _ = self.change(&profile.id, |saved| saved.command_started = None);
             }
             if let Some(unfinished) = profile.unfinished.as_ref().filter(|unfinished| unfinished.installing) {
                 let _ = self.change(&profile.id, |saved| saved.pending = None);
@@ -289,7 +317,7 @@ impl Manager {
                     if finished && let Some(version) = &profile.pending {
                         let restored = is_newer(&profile.draft.installed, version);
                         let outcome = if restored { Outcome::Restored } else { Outcome::Updated };
-                        self.record(&profile, &profile.draft.installed, version, outcome);
+                        self.record(&profile, &profile.draft.installed, version, outcome, None);
                     }
                     let _ = self.change(&profile.id, |saved| {
                         // Every file was in place, and only the note about it was missing.
@@ -367,6 +395,8 @@ impl Manager {
                 let skipped =
                     profile.available.as_ref().is_some_and(|latest| profile.skipped.as_ref() == Some(&latest.tag));
                 AppView {
+                    post_update: profile.post_update.as_ref().map(|command| command.settings.clone()),
+                    command_approved: profile.post_update.as_ref().is_some_and(|command| command.approved),
                     id: profile.id.clone(),
                     draft: profile.draft.clone(),
                     icon: profile.icon.clone(),
@@ -410,7 +440,10 @@ impl Manager {
     pub fn is_replacing(&self) -> bool {
         let live = lock(&self.live);
         live.installing.as_ref().is_some_and(|installing| installing.view.step == Step::Replacing)
-            || live.status.values().any(|status| matches!(status, Status::Working { step: Step::Replacing, .. }))
+            || live
+                .status
+                .values()
+                .any(|status| matches!(status, Status::Working { step: Step::Replacing | Step::PostUpdate, .. }))
     }
 
     /// Whether an app is being updated, restored or installed, even one that waits for the user.
@@ -595,6 +628,8 @@ impl Manager {
             let highest = taken.filter_map(|id| id.parse::<u64>().ok()).max().unwrap_or(0);
             id = (highest + 1).to_string();
             library.apps.push(Profile {
+                post_update: None,
+                command_started: None,
                 id: id.clone(),
                 draft,
                 icon: IconChoice::default(),
@@ -617,9 +652,26 @@ impl Manager {
     }
 
     pub fn update_draft(&self, id: &str, draft: Draft) -> Result<(), String> {
+        let settings = self.profile(id)?.post_update.map(|command| command.settings);
+        self.edit_app(id, draft, settings, |_| false)
+    }
+
+    pub fn edit_app(
+        &self,
+        id: &str,
+        draft: Draft,
+        settings: Option<CommandSettings>,
+        confirm: impl FnOnce(String) -> bool,
+    ) -> Result<(), String> {
         self.not_running(id)?;
         let draft = self.valid(draft, Some(id))?;
+        let previous = self.profile(id)?.post_update;
+        let command = settings
+            .map(|settings| SavedCommand::approve(settings, previous, id, &draft, &self.neighbor, confirm))
+            .transpose()?;
+        self.not_running(id)?;
         self.change(id, |profile| {
+            profile.post_update = command;
             // Another folder or repository has its own first update.
             if profile.draft.folder != draft.folder || profile.draft.repository != draft.repository {
                 profile.reviewed = false;
@@ -931,7 +983,7 @@ impl Manager {
             .collect()
     }
 
-    fn record(&self, profile: &Profile, from: &str, to: &str, outcome: Outcome) {
+    fn record(&self, profile: &Profile, from: &str, to: &str, outcome: Outcome, command: Option<CommandResult>) {
         let entry = Entry {
             at: now(),
             app: Some(profile.id.clone()),
@@ -940,6 +992,7 @@ impl Manager {
             from: from.to_owned(),
             to: to.to_owned(),
             outcome,
+            command,
         };
         // Not worth failing an update that worked.
         let _ = lock(&self.history).add(entry);
@@ -985,7 +1038,7 @@ impl Manager {
                 .is_some_and(|last| last.to == to && last.outcome == outcome);
             // An interrupted installer is told about at every start until it's dealt with.
             if !(repeats && interrupted) {
-                self.record(profile, &profile.draft.installed, to, outcome);
+                self.record(profile, &profile.draft.installed, to, outcome, None);
             }
         }
         self.set(&profile.id, Some(Status::Failed { message: message.clone(), detail, restoring, interrupted }));
@@ -1026,9 +1079,19 @@ impl Manager {
                 Ok(status) => {
                     if let Some(Status::Done { from, to, restored }) = &status {
                         let outcome = if *restored { Outcome::Restored } else { Outcome::Updated };
-                        manager.record(&profile, from, to, outcome);
+                        let command = lock(&control.command).take();
+                        let warning = command.as_ref().and_then(|result| result.problem.clone());
+                        let attempted = command.is_some();
+                        manager.record(&profile, from, to, outcome, command);
+                        if attempted {
+                            let _ = manager.change(&profile.id, |saved| saved.command_started = None);
+                        }
                         let (id, name) = (profile.id.clone(), profile.draft.name.clone());
-                        (manager.tell)(Event::Finished { id, name, to: to.clone(), restored: *restored });
+                        if let Some(message) = warning {
+                            (manager.tell)(Event::CommandWarning { id, name, message });
+                        } else {
+                            (manager.tell)(Event::Finished { id, name, to: to.clone(), restored: *restored });
+                        }
                     }
                     manager.set(&profile.id, status);
                 }
@@ -1303,15 +1366,33 @@ impl Manager {
         let change = result.inspect_err(|error| self.forget_pending(id, error))?;
 
         let program = join(Path::new(&draft.folder), &draft.program);
-        let _ = self.change(id, |profile| {
+        let command = profile.post_update.as_ref();
+        let saved = self.change(id, |profile| {
             profile.pending = None;
+            profile.unfinished = None;
+            profile.command_started = command
+                .map(|_| Started { from: change.from.clone(), history_length: lock(&self.history).entries().len() });
             profile.reviewed = true;
             profile.skipped = None;
             profile.reads_version =
                 program::version(&program).is_some_and(|version| compare(&version, &change.to).is_eq());
             profile.draft.installed = change.to.clone();
         });
-        reopen(&draft, was_open);
+        if let Some(command) = command {
+            drop(self.step(id, Step::PostUpdate, false));
+            let result = if saved.is_ok() {
+                command.run(id, &draft, &self.neighbor)
+            } else {
+                CommandResult::failed("Couldn't save the installed version, so the command was skipped.")
+            };
+            let success = result.problem.is_none();
+            *lock(&control.command) = Some(result);
+            if success {
+                reopen(&draft, was_open);
+            }
+        } else {
+            reopen(&draft, was_open);
+        }
         Ok(Some(Status::Done { from: change.from, to: change.to, restored: false }))
     }
 

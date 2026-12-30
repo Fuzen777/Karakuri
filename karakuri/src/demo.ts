@@ -213,7 +213,11 @@ export const demo: Api = {
   },
   pickProgram: async (path) => answer(path),
   cancelInstall: async () => answer(null),
-  editApp: async (id, draft) => { forgetSuggestion(draft.repository); state.apps = state.apps.map((app) => (app.id === id ? { ...app, ...draft } : app)); changed(); },
+  editApp: async (id, draft, postUpdate) => {
+    forgetSuggestion(draft.repository);
+    state.apps = state.apps.map((app) => (app.id === id ? { ...app, ...draft, postUpdate, commandApproved: Boolean(postUpdate) } : app));
+    changed();
+  },
   removeApp: async (id) => { state.apps = state.apps.filter((app) => app.id !== id); changed(); },
   skipVersion: async (id, skip) => set(id, { kind: skip ? "current" : "update" }, { skipped: skip }),
   notes: async () => [{ tag: "v700", date: "2026-12-23T18:00:00Z", body: NOTES }, { tag: "v699", date: "2026-12-16T18:00:00Z", body: "Small fixes only." }],

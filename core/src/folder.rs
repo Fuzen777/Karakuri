@@ -26,6 +26,11 @@ pub fn check(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a known command path points at or into a protected location.
+pub(crate) fn inside(path: &Path, root: &Path) -> bool {
+    real(path).starts_with(real(root))
+}
+
 /// Whether one is the other, or inside it.
 pub fn overlap(left: &Path, right: &Path) -> bool {
     let (left, right) = (real(left), real(right));

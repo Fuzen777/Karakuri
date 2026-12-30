@@ -30,6 +30,8 @@ pub struct Entry {
     pub from: String,
     pub to: String,
     pub outcome: Outcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<crate::post_update::CommandResult>,
 }
 
 #[derive(Debug, Default)]
@@ -80,6 +82,7 @@ mod tests {
             from: "v1".into(),
             to: to.into(),
             outcome: Outcome::Updated,
+            command: None,
         };
         History::open(file.clone()).add(entry("v2")).unwrap();
         let whole = fs::read(&file).unwrap();

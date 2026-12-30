@@ -15,7 +15,7 @@ const changelog = Object.values(import.meta.glob<string>("../../CHANGELOG.md", {
 /** The app whose files are being changed, which Karakuri waits for before it restarts. */
 function beingChanged({ apps, installing }: Snapshot): string | undefined {
   if (installing?.step === "replacing") return installing.name;
-  return apps.find(({ status }) => status.kind === "working" && (status.step === "replacing" || status.step === "installing"))?.name;
+  return apps.find(({ status }) => status.kind === "working" && (status.step === "replacing" || status.step === "postUpdate" || status.step === "installing"))?.name;
 }
 
 /** Karakuri's own updates and What's New: the button in the title bar, the card in Settings, and their windows. */

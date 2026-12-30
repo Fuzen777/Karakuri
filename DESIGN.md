@@ -26,11 +26,13 @@ Follows the design shared by all Fuzen apps, whose parts come from [Fuzen-Kit](h
 
 ## Update History
 
+- Command results expand below the updated version to show output and any warning.
 - A view of its own, like Settings, opened from the toolbar for every app or from an app's menu for that app only. Lines are grouped by day, and only a failure says more than one line.
 - Its icon is the clock with an arrow. The bell stays for notifications, which can be cleared.
 
 ## Adding and Reviewing
 
+- **Post-Update Command** appears only in Edit App. Show its settings when enabled and ask for approval in a native Windows dialog before saving a new or changed command.
 - **Three steps**: Which App?, Where Is It?, What Should Never Change? Editing shows them all at once. With Install It for Me, the second step is the last one, and Escape doesn't stop the install.
 - **Wizard stepper motion**: Uses the shared neutral-active / Semantic Green multi-step wizard stepper (simultaneous stroke-drawn green checkmark and connector fill, crisp Text Primary neutral active step pop, directional `±18 px` step-body slide) at the **`260 ms` repeat pace**.
 - **An app's first update stops at a review** once its download is unpacked, saying what is kept, replaced, removed and backed up. It opens by itself once.

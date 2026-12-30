@@ -16,6 +16,8 @@
 
 ## Updating
 
+- **Post-Update Command** - Off by default in Edit App. Choose a trusted executable and enter one argument per field. The working folder defaults to the app folder and the timeout to 60 seconds (1–300). Approve the exact command on each PC and after changes. It runs with your Windows permissions and can change protected files and other apps. Arguments are saved in the library.
+- **Command Results** - After a successful zip, 7z or standalone program update, the command runs once before reopening. It skips first installs, installers and restores. A failure keeps the new version and leaves the app closed with an Open App action. Update History retains the exit code when available and the last 4 KiB each of standard output and error. Interrupted commands never run again automatically.
 - **One Click** - Downloads, checks, unpacks, closes the app, replaces its files, then reopens it if it was open.
 - **Edit Pattern** - Click the parts of the file's name that change between versions, or type the pattern yourself. You can also list words to avoid, such as arm64.
 - **Protected Files and Folders** - Never changed, moved or deleted. Folders that look like your data are suggested when you add an app.
