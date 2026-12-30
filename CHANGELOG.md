@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 - 2026-12-30
+
+### Features
+
+- **Clipboard Suggestions** - Turn on Suggest Apps From the Clipboard in Settings to collect copied GitHub links in Pending. You can dismiss suggestions or set up selected apps one at a time. <!-- icon: clipboard-list -->
+- **Post-Update Commands** - In Edit App, choose a trusted command to run after an archive or single program update, before the app reopens. If the command fails, the update stays installed and you can see what went wrong in Update History. <!-- icon: terminal -->
+
+### Improved
+
+- **Find Apps in a Folder** - Choose EXE lets you pick one app directly. Select All ticks every app ready to add, and Select None clears the selection. <!-- icon: folder-search -->
+- **Add App Progress** - Follow three steps to add an existing app or two to install one. <!-- icon: list-checks -->
+- **Tile Release Notes** - Hover over a tile or focus it with the keyboard to reveal its Release Notes button. <!-- icon: scroll-text -->
+
+### Fixed
+
+- **Folder Results** - You can scroll through long lists and expanded details while the folder picker and Add button stay in view. <!-- icon: mouse -->
+
 ## 0.2.0 - 2026-12-29
 
 ### Features

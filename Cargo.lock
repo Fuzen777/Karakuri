@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "karakuri"
-version = "0.2.8"
+version = "0.3.0"
 dependencies = [
  "fuzen-launch",
  "serde",
@@ -4518,7 +4518,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update-engine"
-version = "0.2.8"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4533,7 +4533,7 @@ dependencies = [
 
 [[package]]
 name = "updater-core"
-version = "0.2.8"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "memchr",
