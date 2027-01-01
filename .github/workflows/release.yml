@@ -45,6 +45,15 @@ jobs:
               throw "There is no public key in tauri.conf.json, so this version could never update itself. Run Scripts/New-Signing-Key.ps1 first."
             }
           }
+          # A beta (1.2.0-beta.1) is always a pre-release. GitHub never calls one the latest release, so copies on Stable don't see it.
+          if ($version -notmatch '^\d+\.\d+\.\d+(-beta\.[1-9]\d*)?$') {
+            throw "$version is neither a stable version (1.2.0) nor a beta (1.2.0-beta.1)."
+          }
+          $isBeta = $version.Contains('-beta.')
+          if ($isBeta -and $env:INPUT_TAG -and (Get-Content .release.json -Raw | ConvertFrom-Json).betaChannel -ne $true) {
+            throw "This app has no beta channel: .release.json doesn't set betaChannel to true."
+          }
+          "beta=$($isBeta.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-node@v5
@@ -123,16 +132,17 @@ jobs:
         run: |
           Scripts/New-Update-Manifest.ps1 -Version $env:VERSION -Files files -BaseUrl "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:INPUT_TAG)"
 
-      # Never a pre-release, even for 0.x: the updater reads releases/latest.
+      # A beta is published as a pre-release. Everything else is a normal release, even 0.x: updaters read releases/latest, which skips pre-releases.
       - name: Publish the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A second run for the same tag replaces the files of the first.
+          $preRelease = @(if ('${{ steps.version.outputs.beta }}' -eq 'true') { '--prerelease' })
           gh release view $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "Karakuri $env:VERSION" --notes-file files/notes.md
+            gh release create $env:INPUT_TAG @preRelease --repo $env:GITHUB_REPOSITORY --verify-tag --title "Karakuri $env:VERSION" --notes-file files/notes.md
             if ($LASTEXITCODE -ne 0) { throw "Couldn't create the release." }
           }
           $upload = (Get-ChildItem files -File | Where-Object Extension -in ".exe", ".zip", ".json").FullName
