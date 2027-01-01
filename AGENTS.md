@@ -15,7 +15,7 @@ Karakuri updates third-party Windows apps from their GitHub releases.
 
 ## Building and Testing
 
-- `Scripts\Check.cmd` runs every check.
+- `Scripts\Check.cmd` runs every check, then, passed or not, deletes old builds of our own crates from the build folder with `Scripts\Prune-Build.ps1` and keeps the checks' exit code. Deletes old builds of our own crates from the build folder (copied from Tsundoku's). `-WhatIf` only lists. The daily Cap Build Folders task runs it too.
 - `npm ci`, then `npm run tauri build -- --no-bundle` in `karakuri` builds the app.
 - `Scripts\Karakuri - Build-Portable.cmd` publishes the portable copy. Both Build-Portable scripts need a `Publish-Portable.ps1` that isn't in this repo.
 - `Scripts\Karakuri Dev - Build-Portable.cmd` publishes Karakuri Dev apart from the daily copy, and `Scripts\Dev.cmd` runs it with live reload. After changing the app icon, redraw Dev's with Fuzen-Kit's `scripts/dev-icon.mjs` into `karakuri/src-tauri/icons/dev/` and `karakuri/public/icon-dev.svg`.
